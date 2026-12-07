@@ -1,0 +1,99 @@
+name: release
+
+# A TAG IS THE TRIGGER, and the tag is the version. Nothing here reads a version
+# from a file, so a release cannot disagree with the thing it is named after;
+# the build asserts the two match rather than trusting them to.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, without the leading v (e.g. 0.1.0)'
+        required: true
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  publish:
+    # SELF-CONTAINED BUILDS, ONE PER TARGET. A clinic PC is not a machine anyone
+    # is going to install a .NET SDK on, and the Windows build is the one that
+    # matters: it is what the service host registers with the SCM.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Work out the version
+        id: v
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ github.event.inputs.version }}"
+          else
+            V="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate the organisation feed
+        shell: bash
+        run: |
+          dotnet nuget update source github \
+            --username ci \
+            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text \
+            --configfile NuGet.config
+
+      - name: Test before publishing anything
+        shell: bash
+        run: |
+          dotnet restore Hospital.slnx
+          dotnet build Hospital.slnx -c Release --no-restore
+          dotnet run --project tests/Hospital.Tests -c Release --no-build
+
+      # PublishSingleFile, and self-contained. The node is installed by somebody
+      # who is not a developer, onto a machine with no runtime: one file they
+      # can copy is the difference between an install and a support call.
+      - name: Publish ${{ matrix.rid }}
+        shell: bash
+        run: |
+          dotnet publish src/Hospital.Node/Hospital.Node.csproj \
+            -c Release \
+            -r "${{ matrix.rid }}" \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:Version="${{ steps.v.outputs.version }}" \
+            -o "./publish/${{ matrix.rid }}"
+
+      # The settings template travels with the binary. A node started without
+      # HMS_BRANCH_ID refuses to run, by design, and this is the file that says so.
+      - name: Stage the release files
+        shell: bash
+        run: |
+          cp .env.example "./publish/${{ matrix.rid }}/"
+          cp README.md    "./publish/${{ matrix.rid }}/"
+          cd ./publish
+          tar -czf "hospital-node-${{ steps.v.outputs.version }}-${{ matrix.rid }}.tar.gz" "${{ matrix.rid }}"
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: v${{ steps.v.outputs.version }}
+          generate_release_notes: true
+          files: ./publish/*.tar.gz
