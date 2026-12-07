@@ -1,0 +1,89 @@
+{
+  "name": "access",
+  "version": "1.0.0",
+  "solves": "hospital.access",
+  "requires": [
+    "sync.offline"
+  ],
+  "exposes": [
+    "IAccessService"
+  ],
+  "emits": [
+    "access.signed_in"
+  ],
+  "ports": [
+    "IDatabasePort",
+    "IClockPort"
+  ],
+  "actions": [
+    {
+      "name": "access.login",
+      "handler": "AccessController@Login",
+      "description": "Verify a credential AT THE CLOUD, download this branch's data, open a local session."
+    },
+    {
+      "name": "access.resolve",
+      "handler": "AccessController@Resolve",
+      "description": "Who holds this token. Entirely local, so it works with no internet."
+    },
+    {
+      "name": "access.logout",
+      "handler": "AccessController@Logout",
+      "description": "End one session."
+    },
+    {
+      "name": "access.sessions",
+      "handler": "AccessController@Sessions",
+      "description": "Who is signed in on this node now. Behind 'admin' at view."
+    },
+    {
+      "name": "access.session_end",
+      "handler": "AccessController@EndSession",
+      "description": "Sign somebody else out. Behind 'admin' at all."
+    }
+  ],
+  "config": [
+    {
+      "key": "HMS_BRANCH_ID",
+      "type": "string",
+      "required": true,
+      "default": "",
+      "description": "This node's branch UUID, as the cloud knows it."
+    },
+    {
+      "key": "HMS_BRANCH_CODE",
+      "type": "string",
+      "required": true,
+      "default": "LOCAL",
+      "description": "This node's branch code, shown on the console."
+    },
+    {
+      "key": "HMS_SYNC_PEER_URL",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "The cloud's base URL. Empty means nobody can sign in on this node at all."
+    },
+    {
+      "key": "HMS_SYNC_ALLOW_INSECURE",
+      "type": "bool",
+      "required": false,
+      "default": false,
+      "description": "Permit a plain-http cloud. For a loopback development cloud ONLY \u2014 a password cannot be un-sent."
+    },
+    {
+      "key": "HMS_IDLE_TIMEOUT_MINUTES",
+      "type": "int",
+      "required": false,
+      "default": 15,
+      "description": "Minutes of inactivity before a session goes cold (SRS 3.4). The window slides while someone is working."
+    },
+    {
+      "key": "HMS_FIRST_SYNC_ROUNDS",
+      "type": "int",
+      "required": false,
+      "default": 500,
+      "description": "How many exchanges a first sign-in waits through to fill an empty node. The timer picks up any remainder."
+    }
+  ]
+}

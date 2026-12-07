@@ -1,0 +1,53 @@
+<Project>
+
+  <!--
+    ONE PLACE FOR THE FRAMEWORK AND THE LANGUAGE LEVEL.
+
+    net10.0 matches the kernel packages' target. RollForward=Major is here for
+    the same measured reason it is in the kernel repository: a Homebrew SDK
+    upgrade can replace the runtime this was built against, and without it every
+    executable stops STARTING while still compiling perfectly.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!--
+      ON, AND IT STAYS ON BECAUSE THE BUILD IS ALREADY CLEAN.
+
+      The warnings that matter in this codebase are the nullable ones, and they
+      are not style: a CS8602 on a patient row is the node rendering "null" in
+      a name, and a CS8618 on a DTO is a field the cloud is sent as null after
+      somebody adds a property and forgets its default. Every one of those
+      compiles and ships.
+
+      Flipping this with warnings outstanding would mean turning individual
+      ones off, which is worse than leaving the flag alone. It was flipped at a
+      zero-warning build, so the only ones it can ever stop are NEW.
+    -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RollForward>Major</RollForward>
+
+    <!--
+      NOT InvariantGlobalization. The kernel sets it; a hospital does not get to.
+      Patient names are sorted and compared for duplicate detection, and invariant
+      mode makes "MUGISHA" and "Mugisha" order differently from how a receptionist
+      expects. The ICU dependency is worth it here.
+    -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!--
+    THE KERNEL IS CONSUMED AS PACKAGES, NOT BY ProjectReference.
+
+    This project lives outside the kernel's directory tree, which is exactly the
+    case packages exist for. HkmVersion keeps the whole set on one number,
+    because .NET binds those references at LOAD time: a mismatched pair is a
+    MissingMethodException at runtime, not a compile error here.
+  -->
+  <PropertyGroup>
+    <HkmVersion>0.1.0</HkmVersion>
+  </PropertyGroup>
+
+</Project>

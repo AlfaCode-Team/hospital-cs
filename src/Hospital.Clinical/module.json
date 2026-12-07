@@ -1,0 +1,150 @@
+{
+  "name": "clinical",
+  "version": "1.0.0",
+  "solves": "hospital.operations",
+  "requires": [],
+  "exposes": [
+    "IPatientService",
+    "IVisitService",
+    "ITriageService",
+    "IPrintService",
+    "IPrinterService"
+  ],
+  "emits": [
+    "patient.registered",
+    "visit.opened",
+    "vitals.recorded",
+    "patient.updated",
+    "vitals.voided",
+    "print.abandoned",
+    "printer.added",
+    "printer.changed",
+    "printer.removed",
+    "printer.tested"
+  ],
+  "ports": [
+    "IDatabasePort",
+    "IClockPort"
+  ],
+  "actions": [
+    {
+      "name": "patient.register",
+      "handler": "PatientController@Register",
+      "description": "Register a patient and issue a patient number."
+    },
+    {
+      "name": "patient.update",
+      "handler": "PatientController@Update",
+      "description": "Correct a patient’s details, with the before values in the audit line."
+    },
+    {
+      "name": "patient.search",
+      "handler": "PatientController@Search",
+      "description": "Find patients by name, phone or patient number."
+    },
+    {
+      "name": "patient.get",
+      "handler": "PatientController@Get",
+      "description": "One patient by id."
+    },
+    {
+      "name": "visit.open",
+      "handler": "VisitController@Open",
+      "description": "Open a visit for a patient and put them in the first queue."
+    },
+    {
+      "name": "visit.move",
+      "handler": "VisitController@Move",
+      "description": "Move a visit to another queue."
+    },
+    {
+      "name": "visit.queue",
+      "handler": "VisitController@Queue",
+      "description": "Who is waiting, by queue."
+    },
+    {
+      "name": "visit.trail",
+      "handler": "VisitController@Trail",
+      "description": "Everywhere a visit has been, and who sent it there."
+    },
+    {
+      "name": "triage.record",
+      "handler": "TriageController@Record",
+      "description": "Record triage measurements on a visit, and send the patient on from triage."
+    },
+    {
+      "name": "triage.history",
+      "handler": "TriageController@History",
+      "description": "Every set of vitals recorded on a visit, newest first."
+    },
+    {
+      "name": "triage.void",
+      "handler": "TriageController@Void",
+      "description": "Take back a set of vitals that should not have been recorded."
+    },
+    {
+      "name": "print.card",
+      "handler": "PrintController@Card",
+      "description": "Issue a patient card, and record the print. The second one onwards is marked DUPLICATE."
+    },
+    {
+      "name": "print.slip",
+      "handler": "PrintController@Slip",
+      "description": "Issue a visit slip, and record the print. The second one onwards is marked DUPLICATE."
+    },
+    {
+      "name": "print.waiting",
+      "handler": "PrintController@Waiting",
+      "description": "Documents that have been rendered and have not reached a printer yet."
+    },
+    {
+      "name": "print.retry",
+      "handler": "PrintController@Retry",
+      "description": "Send a waiting document to its printer again. The stored bytes are resent, not re-rendered."
+    },
+    {
+      "name": "print.abandon",
+      "handler": "PrintController@Abandon",
+      "description": "Give up on a waiting document, voiding its print log row so the next attempt is an original."
+    },
+    {
+      "name": "printer.list",
+      "handler": "PrinterController@List",
+      "description": "Every printer this node knows, and how each one last behaved."
+    },
+    {
+      "name": "printer.options",
+      "handler": "PrinterController@Options",
+      "description": "The roles, transports and papers this build understands — the settings screen's choices."
+    },
+    {
+      "name": "printer.save",
+      "handler": "PrinterController@Save",
+      "description": "Add a printer or change one."
+    },
+    {
+      "name": "printer.remove",
+      "handler": "PrinterController@Remove",
+      "description": "Forget a printer."
+    },
+    {
+      "name": "printer.discover",
+      "handler": "PrinterController@Discover",
+      "description": "The print queues this machine can see, so nobody types a queue name."
+    },
+    {
+      "name": "printer.test",
+      "handler": "PrinterController@Test",
+      "description": "Print a page that proves a printer works and says how it is set up."
+    }
+  ],
+  "config": [
+    {
+      "key": "HMS_BRANCH_ID",
+      "type": "string",
+      "required": true,
+      "default": "",
+      "description": "This node's branch UUID. Every row written here carries it."
+    }
+  ]
+}

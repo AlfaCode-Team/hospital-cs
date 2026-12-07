@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    THE SQLITE ADAPTER, AND THE ONLY PACKAGE IN THIS SOLUTION.
+
+    The kernel takes zero NuGet dependencies; that is a rule about the KERNEL,
+    not about a project built on it. A hospital node stores patient records, and
+    hand-rolling a P/Invoke binding to libsqlite3 to preserve a constraint that
+    was never ours would be the wrong kind of purity: Microsoft.Data.Sqlite
+    bundles the native library for Windows, Linux and macOS, which is most of
+    what makes "runs on all three" true at all.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Hospital.Data</RootNamespace>
+    <AssemblyName>Hospital.Data</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+
+    <!--
+      PINNED PAST AN ADVISORY, NOT INHERITED.
+
+      Microsoft.Data.Sqlite brings the native SQLite in through
+      SQLitePCLRaw.lib.e_sqlite3, and GHSA-2m69-gcr7-jv3q is a HIGH severity
+      advisory against every version of it at or below 2.1.11 — it bundles a
+      vulnerable SQLite. A transitive dependency is whatever the parent package
+      asks for, so the only way to be sure of the version actually restored is to
+      reference it directly: a direct reference wins over a transitive one.
+      Raising it is safe because the package contains the native library and
+      nothing else; the managed API is SQLitePCLRaw.core's and does not move.
+
+      Re-check this when bumping Microsoft.Data.Sqlite: the right answer is for
+      the parent to ask for a patched version on its own, and this line to go.
+    -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+
+    <PackageReference Include="AlfacodeTeam.ServicePlatform.Kernel" Version="$(HkmVersion)" />
+  </ItemGroup>
+
+  <!--
+    THE SCHEMA TRAVELS INSIDE THE ASSEMBLY. A node provisions its own database on
+    first run, so the DDL must be present on a machine that has never seen this
+    repository — a file beside the executable would be one more thing an
+    installer can get wrong.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Schema/hms-schema.sql" LogicalName="hms-schema.sql" />
+    <EmbeddedResource Include="Schema/node-local.sql" LogicalName="node-local.sql" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A CONSOLE HARNESS, NOT A TEST FRAMEWORK, matching the kernel's own suites.
+
+    Not a ProjectReference to the kernel's Kernel.Tests harness, though that is
+    where the shape comes from: this project consumes the kernel as a PACKAGE, and
+    reaching back into the kernel's source tree for a hundred lines of assertions
+    would reintroduce exactly the coupling the packaging removed — a clone of this
+    repository alone would not build.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Hospital.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Hospital.Data/Hospital.Data.csproj" />
+    <ProjectReference Include="../../src/Hospital.Sync/Hospital.Sync.csproj" />
+    <ProjectReference Include="../../src/Hospital.Access/Hospital.Access.csproj" />
+    <ProjectReference Include="../../src/Hospital.Clinical/Hospital.Clinical.csproj" />
+
+    <!-- The host, for the console it serves: ConsoleTests reads the embedded
+         assets and the compiled route table. Hospital.Node already declares
+         InternalsVisibleTo for this assembly. -->
+    <ProjectReference Include="../../src/Hospital.Node/Hospital.Node.csproj" />
+  </ItemGroup>
+
+</Project>

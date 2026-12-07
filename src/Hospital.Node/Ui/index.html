@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hospital branch node</title>
+
+<!--
+  A DATA-URI FAVICON, so a browser's automatic /favicon.ico request never
+  happens. The alternative is a 404 in the node's log on every page load, which
+  is noise in the one place an operator looks when something is actually wrong.
+-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315616d'/%3E%3Cpath d='M14 6h4v8h8v4h-8v8h-4v-8H6v-4h8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/ui/console.css">
+</head>
+<body>
+
+<!--
+  TWO SCREENS, ONE DOCUMENT. Sign-in and the console are both in the markup and
+  one of them carries [hidden]; there is no navigation between them and so no
+  moment where a reload loses a half-typed form to a page load.
+-->
+
+<!-- ─────────────────────────────── Sign in ─────────────────────────────── -->
+<main id="signin" class="signin">
+  <!--
+    novalidate ON PURPOSE, on every form here. With it off the browser
+    pre-empts submission with its own tooltip for `required`, so a person
+    sees a native bubble for one field and this console's inline message
+    for the next — two error styles for one mistake, and only one of them
+    sets aria-invalid. The required attributes stay for the semantics a
+    screen reader announces; the MESSAGES all come from one path.
+  -->
+  <form class="card signin-card" id="signin-form" autocomplete="on" novalidate>
+    <div class="signin-mark" aria-hidden="true">+</div>
+    <h1>Hospital branch node</h1>
+
+    <!--
+      SAID BEFORE THEY TRY, not after it fails. Sign-in is the one thing on this
+      node that cannot work offline, and a person who knows that reads a failure
+      as "the line is down" instead of "I have forgotten my password".
+    -->
+    <p class="lede">
+      Signing in checks your password with the hospital cloud, so it needs the
+      internet. Once you are in, your shift carries on even if the connection
+      drops.
+    </p>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username"
+             autocapitalize="none" spellcheck="false" required>
+      <p class="field-error" id="username-error" hidden></p>
+    </div>
+
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="password-row">
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" required>
+        <button type="button" class="btn btn-quiet" id="reveal"
+                aria-label="Show password">Show</button>
+      </div>
+      <p class="field-error" id="password-error" hidden></p>
+    </div>
+
+    <button type="submit" class="btn btn-primary btn-block" id="signin-button">Sign in</button>
+
+    <!-- aria-live, because the interesting outcomes here are announced, not navigated to. -->
+    <div class="notice" id="signin-notice" role="status" aria-live="polite" hidden></div>
+  </form>
+
+  <p class="signin-foot">
+    This console talks only to the node on this machine. It administers nothing —
+    users, passwords and roles live in the cloud.
+  </p>
+</main>
+
+<!-- ─────────────────────────────── Console ─────────────────────────────── -->
+<div id="app" hidden>
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <span class="branch" id="branch-code" title="This branch">··</span>
+
+      <button type="button" class="sync-chip" id="sync-chip"
+              aria-label="Sync status. Opens the sync panel.">
+        <span class="dot" id="sync-dot"></span>
+        <span id="sync-label">checking</span>
+      </button>
+
+      <div class="topbar-end">
+        <span class="whoami" id="whoami"></span>
+        <button type="button" class="btn btn-quiet" id="signout">Sign out</button>
+      </div>
+    </div>
+
+    <!--
+      THE CLOCK, WHEN IT DISAGREES WITH THE CLOUD'S. Every timestamp this node
+      writes is its own clock's, and a branch machine hours out puts a visit in
+      tomorrow's figures or buries it in yesterday's. Shown once per sign-in
+      and dismissible, because nobody can fix it from this screen.
+    -->
+    <div class="banner" id="clock-banner" role="status" hidden>
+      <span id="clock-banner-text"></span>
+      <button type="button" class="btn btn-quiet btn-small" id="clock-banner-hide">Dismiss</button>
+    </div>
+
+    <nav class="tabs" id="tabs" aria-label="Sections">
+      <button type="button" class="tab" data-view="queues" aria-current="page">Queues</button>
+      <button type="button" class="tab" data-view="register">Register</button>
+      <button type="button" class="tab" data-view="find">Find patient</button>
+      <button type="button" class="tab" data-view="node">This node</button>
+    </nav>
+  </header>
+
+  <main class="main">
+
+    <!-- ── Queues ── -->
+    <section class="view" id="view-queues">
+      <div class="view-head">
+        <h2>Queues</h2>
+        <button type="button" class="btn btn-quiet" id="queues-refresh">Refresh</button>
+      </div>
+      <div class="tiles" id="queue-tiles"></div>
+      <div id="queue-list"></div>
+    </section>
+
+    <!-- ── Register a patient ── -->
+    <section class="view" id="view-register" hidden>
+      <div class="view-head"><h2>Register a patient</h2></div>
+
+      <form class="card form" id="register-form" novalidate>
+        <div class="field">
+          <label for="fullName">Full name</label>
+          <input id="fullName" name="fullName" type="text" autocomplete="off" required>
+          <p class="field-error" id="fullName-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="sex">Sex</label>
+          <select id="sex" name="sex">
+            <option value="">Not recorded</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+            <option value="other">Other</option>
+          </select>
+          <p class="field-error" id="sex-error" hidden></p>
+        </div>
+
+        <!--
+          ONE OF THE TWO IS REQUIRED and the server says so (RegisterPatientRequest
+          refuses a record with neither), so the choice is a visible switch rather
+          than two optional boxes and a 422 explaining the rule afterwards.
+        -->
+        <fieldset class="field">
+          <legend>Age</legend>
+          <div class="segmented" role="group">
+            <button type="button" class="seg is-on" data-age="years">Age in years</button>
+            <button type="button" class="seg" data-age="dob">Date of birth</button>
+          </div>
+
+          <div id="age-years-wrap">
+            <label class="sr-only" for="ageYears">Age in years</label>
+            <input id="ageYears" name="ageYears" type="number" min="0" max="130" step="1"
+                   inputmode="numeric" placeholder="e.g. 34">
+            <p class="field-error" id="ageYears-error" hidden></p>
+          </div>
+
+          <div id="age-dob-wrap" hidden>
+            <label class="sr-only" for="dob">Date of birth</label>
+            <input id="dob" name="dob" type="date">
+            <p class="field-error" id="dob-error" hidden></p>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="phone">Phone <span class="opt">optional</span></label>
+          <input id="phone" name="phone" type="tel" autocomplete="off" inputmode="tel">
+        </div>
+
+        <div class="field">
+          <label for="address">Address <span class="opt">optional</span></label>
+          <input id="address" name="address" type="text" autocomplete="off">
+        </div>
+
+        <div class="field">
+          <label for="nationalId">National ID <span class="opt">optional</span></label>
+          <input id="nationalId" name="nationalId" type="text" autocomplete="off">
+        </div>
+
+        <div class="two">
+          <div class="field">
+            <label for="nextOfKinName">Next of kin <span class="opt">optional</span></label>
+            <input id="nextOfKinName" name="nextOfKinName" type="text" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="nextOfKinPhone">Their phone <span class="opt">optional</span></label>
+            <input id="nextOfKinPhone" name="nextOfKinPhone" type="tel" autocomplete="off" inputmode="tel">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="notes">Notes <span class="opt">optional</span></label>
+          <textarea id="notes" name="notes" rows="2"></textarea>
+        </div>
+
+        <div class="actions">
+          <button type="submit" class="btn btn-primary" id="register-button">Register patient</button>
+          <button type="reset" class="btn btn-quiet">Clear</button>
+        </div>
+
+        <div class="notice" id="register-notice" role="status" aria-live="polite" hidden></div>
+      </form>
+
+      <div id="register-result"></div>
+    </section>
+
+    <!-- ── Find a patient ── -->
+    <section class="view" id="view-find" hidden>
+      <div class="view-head"><h2>Find a patient</h2></div>
+
+      <form class="card search" id="find-form" role="search">
+        <label class="sr-only" for="term">Name, patient number or phone</label>
+        <input id="term" name="term" type="search" autocomplete="off"
+               placeholder="Name, patient number or phone">
+        <button type="submit" class="btn btn-primary">Search</button>
+      </form>
+
+      <div id="find-results"></div>
+    </section>
+
+    <!-- ── This node ── -->
+    <section class="view" id="view-node" hidden>
+      <div class="view-head">
+        <h2>This node</h2>
+        <button type="button" class="btn btn-quiet" id="sync-now">Sync now</button>
+      </div>
+
+      <div class="card" id="node-panel"></div>
+
+      <!--
+        REFUSED ROWS, WHEN THERE ARE ANY. Empty and hidden otherwise: a card
+        headed "nothing was refused" is a card people learn to skip, and this
+        one has to be noticed the one week it says something.
+      -->
+      <!--
+        WHO ELSE IS SIGNED IN HERE. Shown only to somebody who may reach
+        'admin': on a shared reception machine the previous shift not signing
+        out means the next person's work is filed under their name, and this is
+        the screen that shows it and the button that fixes it.
+      -->
+      <div id="sessions-card"></div>
+
+      <!--
+        PRN-5, AS A SCREEN. A document whose printer was off has been rendered,
+        logged and parked in this node's spool. Without somewhere to see that,
+        "it never loses the sale" means the bytes sit in a table nobody opens.
+      -->
+      <div id="print-queue-card"></div>
+
+      <!--
+        PRN-6: "per-PC default printer". Admin only, and the console checks as
+        well as the server: a printer's address decides where the hospital's
+        receipts come out, which makes it a money-handling setting wearing a
+        technician's clothes.
+      -->
+      <div id="printers-card"></div>
+
+      <div id="rejects-card"></div>
+    </section>
+
+  </main>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+</div>
+
+<!-- A dialog for opening a visit, so it can be reached from a patient anywhere. -->
+<dialog id="visit-dialog" class="dialog">
+  <form id="visit-form" method="dialog">
+    <h3>Open a visit</h3>
+    <p class="dialog-sub" id="visit-for"></p>
+
+    <div class="field">
+      <label for="visitType">Visit type</label>
+      <!--
+        THE CLOUD'S THREE VALUES, and the labels are the cloud's labels. These
+        strings go into hms_visits.type, which syncs; a fourth option invented
+        here would be refused by the cloud the moment the row was pushed.
+      -->
+      <select id="visitType" name="type">
+        <option value="opd">Outpatient</option>
+        <option value="walk_in">Walk-in</option>
+        <option value="ipd">Inpatient</option>
+      </select>
+      <p class="field-error" id="type-error" hidden></p>
+    </div>
+
+    <!--
+      Skipping triage is a CHOICE, offered only where it is allowed. The node
+      honours the flag for a walk-in and ignores it otherwise, so this row is
+      hidden rather than disabled for the other two types — a disabled control
+      invites the question "why can't I".
+    -->
+    <div class="field" id="skip-triage-row" hidden>
+      <label class="check">
+        <input type="checkbox" id="skipTriage" name="skipTriage">
+        <span>Send straight to the doctor, skipping triage</span>
+      </label>
+    </div>
+
+    <p class="hint" id="visit-route-hint"></p>
+
+    <div class="field">
+      <label for="complaint">Complaint <span class="opt">optional</span></label>
+      <textarea id="complaint" name="complaint" rows="2"></textarea>
+      <p class="field-error" id="complaint-error" hidden></p>
+    </div>
+
+    <div class="notice" id="visit-notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="visit-open">Open visit</button>
+      <button type="button" class="btn btn-quiet" id="visit-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!--
+  Triage. A dialog, like opening a visit, because vitals are taken ON a patient
+  who is already in front of you — the queue behind stays on screen and the
+  nurse goes back to it.
+-->
+<dialog id="vitals-dialog" class="dialog">
+  <form id="vitals-form" method="dialog" novalidate>
+    <h3>Triage</h3>
+    <p class="dialog-sub" id="vitals-for"></p>
+
+    <!--
+      WHAT A NURSE ACTUALLY TAKES, in the order they take it, and every one
+      optional. The server refuses only the empty form; requiring any single
+      measurement would make a child who will not stand impossible to record.
+    -->
+    <div class="grid-2">
+      <div class="field">
+        <label for="v-weight">Weight <span class="unit">kg</span></label>
+        <input id="v-weight" name="weight" type="number" step="0.1" min="0.1" max="500" inputmode="decimal">
+        <p class="field-error" id="weight-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="v-height">Height <span class="unit">cm</span></label>
+        <input id="v-height" name="height" type="number" step="0.1" min="10" max="260" inputmode="decimal">
+        <p class="field-error" id="height-error" hidden></p>
+      </div>
+    </div>
+
+    <!-- Computed by the SERVER and shown back; never typed, never sent. -->
+    <p class="hint" id="v-bmi" hidden></p>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="v-temperature">Temperature <span class="unit">°C</span></label>
+        <input id="v-temperature" name="temperature" type="number" step="0.1" min="25" max="45" inputmode="decimal">
+        <p class="field-error" id="temperature-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="v-pulse">Pulse <span class="unit">bpm</span></label>
+        <input id="v-pulse" name="pulse" type="number" step="1" min="20" max="300" inputmode="numeric">
+        <p class="field-error" id="pulse-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="v-bpSystolic">BP top <span class="unit">mmHg</span></label>
+        <input id="v-bpSystolic" name="bpSystolic" type="number" step="1" min="40" max="300" inputmode="numeric">
+        <p class="field-error" id="bpSystolic-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="v-bpDiastolic">BP bottom <span class="unit">mmHg</span></label>
+        <input id="v-bpDiastolic" name="bpDiastolic" type="number" step="1" min="20" max="200" inputmode="numeric">
+        <p class="field-error" id="bpDiastolic-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="v-spo2">Oxygen <span class="unit">%</span></label>
+        <input id="v-spo2" name="spo2" type="number" step="1" min="30" max="100" inputmode="numeric">
+        <p class="field-error" id="spo2-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="v-respRate">Breathing <span class="unit">per min</span></label>
+        <input id="v-respRate" name="respRate" type="number" step="1" min="4" max="90" inputmode="numeric">
+        <p class="field-error" id="respRate-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="v-triageCategory">How urgent</label>
+      <select id="v-triageCategory" name="triageCategory">
+        <option value="">Not sorted</option>
+        <option value="emergency">Emergency — see now</option>
+        <option value="priority">Priority — see soon</option>
+        <option value="queue">Queue — ordinary wait</option>
+      </select>
+      <p class="field-error" id="triageCategory-error" hidden></p>
+    </div>
+
+    <!--
+      THE REST, BEHIND A DISCLOSURE. Blood sugar and the nutrition measures are
+      taken on some patients and not most; putting all fourteen boxes on one
+      screen is how the four that matter get skipped.
+    -->
+    <details class="more">
+      <summary>Blood sugar, nutrition and notes</summary>
+
+      <div class="field">
+        <label for="v-bloodSugar">Blood sugar <span class="unit">mmol/L</span></label>
+        <input id="v-bloodSugar" name="bloodSugar" type="number" step="0.1" min="0.5" max="60" inputmode="decimal">
+        <p class="field-error" id="bloodSugar-error" hidden></p>
+      </div>
+
+      <div class="grid-2">
+        <div class="field">
+          <label for="v-muac">MUAC <span class="unit">cm</span></label>
+          <input id="v-muac" name="muac" type="number" step="0.1" min="5" max="60" inputmode="decimal">
+          <p class="field-error" id="muac-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="v-oedema">Oedema</label>
+          <select id="v-oedema" name="oedema">
+            <option value="">Not checked</option>
+            <option value="none">None</option>
+            <option value="mild">Mild</option>
+            <option value="moderate">Moderate</option>
+            <option value="severe">Severe</option>
+          </select>
+          <p class="field-error" id="oedema-error" hidden></p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="v-nutritionStatus">Nutrition</label>
+        <select id="v-nutritionStatus" name="nutritionStatus">
+          <option value="">Not assessed</option>
+          <option value="normal">Normal</option>
+          <option value="at_risk">At risk</option>
+          <option value="moderate_acute">Moderate acute malnutrition</option>
+          <option value="severe_acute">Severe acute malnutrition</option>
+        </select>
+        <p class="field-error" id="nutritionStatus-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" id="v-hasFever" name="hasFever">
+          <span>Reports fever</span>
+        </label>
+      </div>
+
+      <div class="field">
+        <label class="check">
+          <input type="checkbox" id="v-pvBleeding" name="pvBleeding">
+          <span>Vaginal bleeding</span>
+        </label>
+      </div>
+
+      <div class="field">
+        <label for="v-notes">Notes <span class="opt">optional</span></label>
+        <textarea id="v-notes" name="notes" rows="2" maxlength="2000"></textarea>
+        <p class="field-error" id="notes-error" hidden></p>
+      </div>
+    </details>
+
+    <p class="hint" id="v-route-hint"></p>
+
+    <div class="notice" id="vitals-notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="vitals-save">Save vitals</button>
+      <button type="button" class="btn btn-quiet" id="vitals-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!--
+  CORRECTING A PATIENT'S DETAILS. A separate dialog rather than the register
+  form reused: register is "this is a new person" and this is "that was typed
+  wrong", and the server treats them as different acts at different permission
+  levels. Every field is OPTIONAL here — an untouched field is left alone, and
+  a field cleared on purpose is cleared. See UpdatePatientRequest.
+-->
+<dialog id="edit-dialog" class="dialog">
+  <form id="edit-form" method="dialog">
+    <h3>Correct these details</h3>
+    <p class="dialog-sub" id="edit-for"></p>
+
+    <div class="field">
+      <label for="e-fullName">Full name</label>
+      <input id="e-fullName" name="fullName" type="text" autocomplete="off">
+      <p class="field-error" id="e-fullName-error" hidden></p>
+    </div>
+
+    <div class="row-2">
+      <div class="field">
+        <label for="e-sex">Sex</label>
+        <select id="e-sex" name="sex">
+          <option value="">—</option>
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+          <option value="other">Other</option>
+        </select>
+        <p class="field-error" id="e-sex-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="e-ageYears">Age in years</label>
+        <input id="e-ageYears" name="ageYears" type="number" min="0" max="130" step="1" inputmode="numeric">
+        <p class="field-error" id="e-ageYears-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="row-2">
+      <div class="field">
+        <label for="e-phone">Phone</label>
+        <input id="e-phone" name="phone" type="tel" autocomplete="off" inputmode="tel">
+        <p class="field-error" id="e-phone-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="e-nationalId">National ID</label>
+        <input id="e-nationalId" name="nationalId" type="text" autocomplete="off">
+        <p class="field-error" id="e-nationalId-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="e-address">Address</label>
+      <input id="e-address" name="address" type="text" autocomplete="off">
+      <p class="field-error" id="e-address-error" hidden></p>
+    </div>
+
+    <div class="row-2">
+      <div class="field">
+        <label for="e-nextOfKinName">Next of kin</label>
+        <input id="e-nextOfKinName" name="nextOfKinName" type="text" autocomplete="off">
+        <p class="field-error" id="e-nextOfKinName-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="e-nextOfKinPhone">Their phone</label>
+        <input id="e-nextOfKinPhone" name="nextOfKinPhone" type="tel" autocomplete="off" inputmode="tel">
+        <p class="field-error" id="e-nextOfKinPhone-error" hidden></p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="e-notes">Notes <span class="opt">optional</span></label>
+      <textarea id="e-notes" name="notes" rows="2"></textarea>
+      <p class="field-error" id="e-notes-error" hidden></p>
+    </div>
+
+    <!--
+      WHY, NOT JUST WHAT. The audit line records the before-values whatever
+      happens; this is the one thing the log cannot reconstruct, and a
+      correction to somebody's name is exactly the entry a reader later
+      questions.
+    -->
+    <div class="field">
+      <label for="e-reason">Reason <span class="opt">optional</span></label>
+      <input id="e-reason" name="reason" type="text" autocomplete="off"
+             placeholder="Spelling corrected from the patient's ID">
+      <p class="field-error" id="e-reason-error" hidden></p>
+    </div>
+
+    <div class="notice" id="edit-notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="edit-save">Save corrections</button>
+      <button type="button" class="btn btn-quiet" id="edit-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<!--
+  THE IDLE WARNING. The session ends on the server whatever this does; the
+  point is that it does not end mid-sentence while somebody is typing a
+  patient's address. "Stay signed in" touches the session.
+-->
+<dialog id="idle-dialog" class="dialog">
+  <form method="dialog">
+    <h3>Still there?</h3>
+    <p class="dialog-sub" id="idle-sub"></p>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="idle-stay">Stay signed in</button>
+      <button type="button" class="btn btn-quiet" id="idle-out">Sign out now</button>
+    </div>
+  </form>
+</dialog>
+
+<!--
+  WHAT GETS PRINTED. Empty and invisible on screen; filled just before
+  window.print() and emptied after. The print stylesheet hides everything else
+  on the page, so the paper carries this and nothing else — no header, no tabs,
+  no buttons.
+-->
+<!--
+  WHAT THE PAPER SAYS, when it did not come out of a printer.
+
+  The node lays every document out itself now and sends the bytes, so this
+  dialog is not a layout — it is the preview of a document that is already
+  rendered, plus the two things a clerk can do about it: try the printer again,
+  or fall back to this browser's own print dialogue.
+-->
+<dialog id="print-dialog" class="dialog">
+  <h3 id="print-title"></h3>
+  <div id="print-body"></div>
+  <div class="actions" id="print-actions"></div>
+</dialog>
+
+<!--
+  Adding or changing a printer. Every choice in it is fetched from the node, not
+  listed here: which transports and papers a build understands is decided by
+  what it can actually reach.
+-->
+<dialog id="printer-dialog" class="dialog">
+  <h3 id="printer-title"></h3>
+  <div id="printer-body"></div>
+  <div class="actions" id="printer-actions"></div>
+</dialog>
+
+<div id="print-doc" class="print-doc" aria-hidden="true"></div>
+
+<script src="/ui/console.js"></script>
+</body>
+</html>

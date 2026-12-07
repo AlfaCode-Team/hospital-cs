@@ -1,0 +1,95 @@
+{
+  "name": "sync",
+  "version": "1.0.0",
+  "solves": "sync.offline",
+  "requires": [],
+  "exposes": [
+    "ISyncService"
+  ],
+  "emits": [
+    "sync.completed",
+    "sync.failed"
+  ],
+  "ports": [
+    "IDatabasePort",
+    "IClockPort"
+  ],
+  "actions": [
+    {
+      "name": "sync.status",
+      "handler": "SyncController@Status",
+      "description": "Last success, records waiting, last error."
+    },
+    {
+      "name": "sync.now",
+      "handler": "SyncController@Now",
+      "description": "Exchange with the cloud once, now."
+    },
+    {
+      "name": "sync.rejects",
+      "handler": "SyncController@Rejects",
+      "description": "Rows one side refused that nobody has dealt with."
+    },
+    {
+      "name": "sync.reject_clear",
+      "handler": "SyncController@ClearReject",
+      "description": "Mark a refused row as dealt with."
+    },
+    {
+      "name": "sync.tick",
+      "handler": "SyncController@Tick",
+      "description": "The timer's exchange. Deliberately UNROUTED \u2014 nothing on the network can reach it."
+    }
+  ],
+  "config": [
+    {
+      "key": "HMS_BRANCH_ID",
+      "type": "string",
+      "required": true,
+      "default": "",
+      "description": "This node's branch UUID, as the cloud knows it."
+    },
+    {
+      "key": "HMS_BRANCH_CODE",
+      "type": "string",
+      "required": true,
+      "default": "LOCAL",
+      "description": "This node's branch code, for the data directory and the console."
+    },
+    {
+      "key": "HMS_SYNC_PEER_URL",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "The cloud's base URL. Empty means this node never dials out."
+    },
+    {
+      "key": "HMS_SYNC_KEY",
+      "type": "string",
+      "required": false,
+      "default": "",
+      "description": "This branch's own sync key, issued by the cloud."
+    },
+    {
+      "key": "HMS_SYNC_BATCH",
+      "type": "int",
+      "required": false,
+      "default": 500,
+      "description": "Rows per exchange. A single revision is indivisible, so this bounds a page approximately."
+    },
+    {
+      "key": "HMS_SYNC_INTERVAL_SECONDS",
+      "type": "int",
+      "required": false,
+      "default": 300,
+      "description": "How often the background timer exchanges. 0 turns it off."
+    },
+    {
+      "key": "HMS_SYNC_ALLOW_INSECURE",
+      "type": "bool",
+      "required": false,
+      "default": false,
+      "description": "Permit a plain-http peer. For a loopback development cloud ONLY."
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Hospital.Node</RootNamespace>
+    <AssemblyName>Hospital.Node</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AlfacodeTeam.ServicePlatform.Kernel" Version="$(HkmVersion)" />
+
+    <!-- The network surface: one plugin per capability, composed in Program.cs. -->
+    <PackageReference Include="Hkm.Plugin.Transport" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.Http" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.HttpRouting" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.Json" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.StaticFiles" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.Compression" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.Tls" Version="$(HkmVersion)" />
+    <PackageReference Include="Hkm.Plugin.ServiceHost" Version="$(HkmVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Hospital.Data/Hospital.Data.csproj" />
+    <ProjectReference Include="../Hospital.Sync/Hospital.Sync.csproj" />
+    <ProjectReference Include="../Hospital.Access/Hospital.Access.csproj" />
+    <ProjectReference Include="../Hospital.Clinical/Hospital.Clinical.csproj" />
+  </ItemGroup>
+
+  <!--
+    THE CONSOLE IS PART OF THE BINARY. Embedded rather than copied to the output
+    as content, so there is no state where the node runs and its own user
+    interface is missing — see ConsoleUi. The LogicalName is the key ConsoleUi
+    looks each one up by, so renaming one here breaks startup loudly and at once,
+    which is the intent.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Ui/index.html" LogicalName="ui/index.html" />
+    <EmbeddedResource Include="Ui/console.css" LogicalName="ui/console.css" />
+    <EmbeddedResource Include="Ui/console.js" LogicalName="ui/console.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Hospital.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

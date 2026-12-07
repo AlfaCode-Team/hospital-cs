@@ -1,0 +1,858 @@
+/*
+ * The branch console's styles.
+ *
+ * FLAT, MUTED, AND MOBILE-FIRST. Solid colours, plain borders, one hairline
+ * shadow. No glass panels, no gradients, no glow, no hover-lift — this is a
+ * screen somebody stares at for a nine-hour shift while a queue of people
+ * waits, and decoration costs legibility.
+ *
+ * NO WEB FONT AND NO CDN, anywhere. This node exists to keep working when the
+ * line is down; a stylesheet or font fetched from the internet would fail
+ * precisely when the console matters most. Everything here is served by the
+ * node itself and the type is the operating system's own.
+ *
+ * TWO SCHEMES, because a hospital runs at night. The dark one is not an
+ * inversion — the ink and line values are chosen separately so contrast holds.
+ */
+
+:root {
+  --bg: #f4f4f3;
+  --panel: #ffffff;
+  --panel-2: #fafaf9;
+  --ink: #1c1917;
+  --ink-soft: #57534e;
+  --ink-faint: #85807b;
+  --line: #d6d3d1;
+  --line-soft: #e7e5e4;
+  --accent: #15616d;
+  --accent-ink: #ffffff;
+  --accent-soft: #e4eef0;
+  --danger: #9b2c2c;
+  --danger-soft: #fbeceb;
+  --warn: #87571a;
+  --warn-soft: #fdf4e6;
+  --ok: #2f6b3f;
+  --ok-soft: #eaf2ec;
+
+  /* One colour per DEPARTMENT, not per status: "waiting for the doctor" and
+     "with the doctor" are the same bench and reading as two colours would
+     suggest a handover that does not happen. Same for the lab's two. */
+  --q-registered: #5b6b7a;
+  --q-triage: #87571a;
+  --q-doctor: #15616d;
+  --q-lab: #5a4b84;
+  --q-payment: #7a5c2e;
+  --q-pharmacy: #2f6b3f;
+  --q-closed: #78716c;
+  --q-cancelled: #9b2c2c;
+
+  --radius: 8px;
+  --shadow: 0 1px 2px rgba(28, 25, 23, 0.07);
+  --tap: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #191817;
+    --panel: #232120;
+    --panel-2: #2b2827;
+    --ink: #f2f0ee;
+    --ink-soft: #b4ada8;
+    --ink-faint: #8b847f;
+    --line: #3b3835;
+    --line-soft: #2e2b29;
+    --accent: #3b94a3;
+    --accent-ink: #0d1718;
+    --accent-soft: #19292c;
+    --danger: #dd8c8c;
+    --danger-soft: #2c1d1d;
+    --warn: #d7a65c;
+    --warn-soft: #2b2316;
+    --ok: #77b388;
+    --ok-soft: #1a2620;
+
+    --q-registered: #8fa3b5;
+    --q-triage: #d7a65c;
+    --q-doctor: #3b94a3;
+    --q-lab: #9c8ccb;
+    --q-payment: #c3a172;
+    --q-pharmacy: #77b388;
+    --q-cancelled: #e08b86;
+    --q-closed: #9b948e;
+
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/*
+ * [hidden] MUST BEAT EVERY LAYOUT RULE IN THIS FILE, and it does not by
+ * default: the browser's own `[hidden] { display: none }` comes from the user-
+ * agent stylesheet, so ANY author rule setting `display` on the same element
+ * wins. `.signin { display: flex }` did exactly that — the sign-in form stayed
+ * on the page, below the console, with the username still in it, after someone
+ * had signed in. The attribute was set, so the script looked right and only the
+ * rendered page disagreed.
+ */
+[hidden] { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, sans-serif;
+
+  /* Tabular figures everywhere: a queue count and a patient number that shift
+     width as they change are harder to read at a glance than ones that do not. */
+  font-variant-numeric: tabular-nums;
+}
+
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-size: 1.3rem; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ── Controls ───────────────────────────────────────────────────────────── */
+
+.btn {
+  min-height: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  /* Colour only. No transform, no shadow change — see the file note. */
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.btn:hover:not(:disabled) { background: var(--panel-2); }
+.btn:active:not(:disabled) { background: var(--line-soft); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-primary:hover:not(:disabled) { background: var(--accent); filter: brightness(0.93); }
+.btn-primary:active:not(:disabled) { filter: brightness(0.87); }
+
+.btn-quiet { background: transparent; }
+.btn-block { width: 100%; }
+.btn-small { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
+
+.btn-danger { color: var(--danger); border-color: var(--line); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input, select, textarea {
+  width: 100%;
+  min-height: var(--tap);
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+textarea { min-height: auto; resize: vertical; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); outline-offset: 1px; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+/* 16px minimum on iOS, or focusing a field zooms the page. */
+@supports (-webkit-touch-callout: none) {
+  input, select, textarea { font-size: 16px; }
+}
+
+.field { margin: 0 0 14px; }
+.field > label, .field > legend {
+  display: block;
+  margin: 0 0 5px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.opt { font-weight: 400; color: var(--ink-faint); }
+.hint { margin-top: 5px; font-size: 0.85rem; color: var(--ink-faint); }
+
+.field-error {
+  margin-top: 5px;
+  font-size: 0.85rem;
+  color: var(--danger);
+}
+
+.two { display: grid; gap: 0 12px; }
+@media (min-width: 560px) { .two { grid-template-columns: 1fr 1fr; } }
+
+.segmented { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.seg {
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.seg.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.password-row { display: flex; gap: 8px; }
+.password-row input { flex: 1 1 auto; }
+.password-row .btn { flex: 0 0 auto; }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* ── Cards, notices ────────────────────────────────────────────────────── */
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+.card + .card { margin-top: 14px; }
+
+.notice {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+.notice strong { color: var(--ink); font-weight: 600; }
+.notice.is-bad { background: var(--danger-soft); border-color: var(--line); border-left-color: var(--danger); color: var(--ink); }
+.notice.is-warn { background: var(--warn-soft); border-left-color: var(--warn); color: var(--ink); }
+.notice.is-good { background: var(--ok-soft); border-left-color: var(--ok); color: var(--ink); }
+.notice.is-busy { border-left-color: var(--accent); }
+.notice-id {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: var(--ink-faint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.warn-card { border-left: 3px solid var(--warn); }
+.warn-card h3 { margin-bottom: 6px; }
+.warn-card p { color: var(--ink-soft); font-size: 0.92rem; }
+
+.empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--ink-faint);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+}
+
+/* ── Sign in ───────────────────────────────────────────────────────────── */
+
+.signin {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+.signin-card { width: 100%; max-width: 380px; }
+.signin-mark {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  margin-bottom: 12px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.5rem; font-weight: 600; line-height: 1;
+}
+.signin-card h1 { margin-bottom: 6px; }
+.lede { margin-bottom: 18px; color: var(--ink-soft); font-size: 0.92rem; }
+.signin-foot {
+  max-width: 380px;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+}
+
+/* ── Top bar and tabs ──────────────────────────────────────────────────── */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top);
+}
+.topbar-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 9px 12px;
+}
+.branch {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+.topbar-end { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.whoami {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 11ch;
+}
+@media (min-width: 560px) { .whoami { max-width: 24ch; } }
+
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); flex: 0 0 auto; }
+.dot.is-good { background: var(--ok); }
+.dot.is-warn { background: var(--warn); }
+.dot.is-bad { background: var(--danger); }
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+.main {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 16px 12px calc(32px + env(safe-area-inset-bottom));
+}
+.view-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.view-head h2 { margin-right: auto; }
+
+/* ── Queue tiles ───────────────────────────────────────────────────────── */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+@media (min-width: 560px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 860px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 72px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tint, var(--line));
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.tile .n { font-size: 1.5rem; font-weight: 600; line-height: 1.1; }
+.tile .q { font-size: 0.85rem; color: var(--ink-soft); }
+.tile.is-idle .n { color: var(--ink-faint); font-weight: 500; }
+
+.tile[data-queue="registered"]       { --tint: var(--q-registered); }
+.tile[data-queue="waiting_triage"]   { --tint: var(--q-triage); }
+.tile[data-queue="waiting_doctor"]   { --tint: var(--q-doctor); }
+.tile[data-queue="in_consultation"]  { --tint: var(--q-doctor); }
+.tile[data-queue="waiting_lab"]      { --tint: var(--q-lab); }
+.tile[data-queue="lab_done"]         { --tint: var(--q-lab); }
+.tile[data-queue="waiting_payment"]  { --tint: var(--q-payment); }
+.tile[data-queue="waiting_pharmacy"] { --tint: var(--q-pharmacy); }
+.tile[data-queue="closed"]           { --tint: var(--q-closed); }
+.tile[data-queue="cancelled"]        { --tint: var(--q-cancelled); }
+
+/* ── Rows (visits, patients) ───────────────────────────────────────────── */
+
+.rows { display: flex; flex-direction: column; gap: 8px; }
+
+.row {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.row-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.row-name { font-weight: 600; }
+.row-no {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.row-when { margin-left: auto; font-size: 0.8rem; color: var(--ink-faint); white-space: nowrap; }
+.row-meta { margin-top: 3px; font-size: 0.88rem; color: var(--ink-soft); }
+.row-complaint { margin-top: 6px; font-size: 0.92rem; }
+.row-actions { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.row-actions .lbl { font-size: 0.8rem; color: var(--ink-faint); margin-right: 2px; }
+
+.chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+
+  /* NO text-transform. It was tidying a raw column value; the text here is now
+     the server's own label (VisitType.Label), and capitalising every word turned
+     "Walk-in" into "Walk-In". A label that arrives cased is left cased. */
+}
+/* A walk-in is standing in front of somebody now, rather than booked. */
+.chip.is-walkin { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); font-weight: 600; }
+
+.row.is-busy { opacity: 0.55; }
+
+/* ── Search ────────────────────────────────────────────────────────────── */
+
+.search { display: flex; gap: 8px; margin-bottom: 14px; }
+.search input { flex: 1 1 auto; }
+.search .btn { flex: 0 0 auto; }
+
+/* ── The node panel ────────────────────────────────────────────────────── */
+
+.facts { display: grid; gap: 1px; background: var(--line-soft); border-radius: var(--radius); overflow: hidden; }
+.fact { display: flex; gap: 10px; padding: 9px 11px; background: var(--panel); font-size: 0.9rem; }
+.fact dt { flex: 0 0 42%; color: var(--ink-soft); margin: 0; }
+.fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.fact dd.is-bad { color: var(--danger); }
+
+/* ── The visit dialog ──────────────────────────────────────────────────── */
+
+.dialog {
+  width: calc(100% - 24px);
+  max-width: 420px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+.dialog::backdrop { background: rgba(28, 25, 23, 0.4); }
+.dialog h3 { margin-bottom: 4px; }
+.dialog-sub { margin-bottom: 16px; font-size: 0.9rem; color: var(--ink-soft); }
+
+/* ── Toasts ────────────────────────────────────────────────────────────── */
+
+.toasts {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+@media (min-width: 560px) { .toasts { left: auto; max-width: 380px; } }
+
+.toast {
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ink-faint);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 0.92rem;
+  pointer-events: auto;
+}
+.toast.is-bad { border-left-color: var(--danger); }
+.toast.is-good { border-left-color: var(--ok); }
+.toast .toast-id {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--ink-faint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+
+/* ── Checkbox rows ─────────────────────────────────────────────────────────
+ *
+ * THE WHOLE ROW IS THE TARGET, not the 13px box the browser draws. A <label>
+ * wrapping the input already does that for a mouse; the min-height is what
+ * makes it reachable with a thumb on the tablet this console is used on.
+ */
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  cursor: pointer;
+  font-weight: 400;
+}
+.check input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+/* ── Triage form ───────────────────────────────────────────────────────────
+ *
+ * TWO COLUMNS, AND THEY STAY TWO ON A PHONE. Vitals come in pairs a nurse
+ * reads together — weight with height, the two blood-pressure numbers — and
+ * separating a pair across a scroll is how the second one gets forgotten.
+ *
+ * THE BREAKPOINT IS 340px, NOT 420px. At 390 — the narrowest phone anybody
+ * brings to a ward — one column turned nine measurements into nine screens of
+ * scrolling, while two columns still leave each box about 170px wide, which is
+ * far more than the 44px a thumb needs. Below 340 there genuinely is not room,
+ * and only there do they stack.
+ */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+
+@media (max-width: 340px) {
+  .grid-2 { grid-template-columns: 1fr; }
+}
+
+/* The unit belongs to the label, quietly: it is not a second thing to read,
+   it is which number to write. Getting cm and m wrong is the BMI bug. */
+.unit {
+  font-weight: 400;
+  color: var(--ink-faint);
+  font-size: 0.8rem;
+}
+
+/* A disclosure for the measurements taken on some patients, not most. */
+.more { margin: 4px 0 12px; }
+.more > summary {
+  cursor: pointer;
+  padding: 10px 0;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+/* AN EXPLICIT CHEVRON. `display: flex` on a <summary> removes the browser's
+   own disclosure marker in Chrome, leaving a line of teal text that gives no
+   sign it opens anything. */
+.more > summary { list-style: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before {
+  content: "▸";
+  margin-right: 8px;
+  color: var(--ink-faint);
+}
+.more[open] > summary::before { content: "▾"; }
+.more[open] > summary { margin-bottom: 4px; }
+
+/* ── A vitals line on a queue row ──────────────────────────────────────────
+ *
+ * The numbers themselves, not a word like "triaged". Whoever is reading this
+ * queue is deciding who to call next, and "38.9°" decides that; "triaged"
+ * does not.
+ */
+.vitals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.vitals b { font-weight: 600; color: var(--ink); }
+
+/* OUT OF RANGE IS NOT COLOUR ALONE. The mark carries the direction as text for
+   a screen reader and for anyone who cannot separate the two colours. */
+.vitals .out { color: var(--danger); font-weight: 600; }
+.vitals .out::after { content: " ▲"; font-size: 0.7em; }
+.vitals .out.is-low::after { content: " ▼"; }
+
+/* How urgent triage judged this patient. Emergency is the only one that
+   shouts; "priority" that looked like an alarm would make both meaningless. */
+.cat { font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); }
+.cat.is-emergency { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.cat.is-priority  { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
+
+/* ── The clock banner ─────────────────────────────────────────────────────
+ *
+ * ACROSS THE TOP, ABOVE THE TABS, because it is about every timestamp on
+ * every screen below it and not about one of them.
+ */
+.banner {
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: .5rem .9rem;
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-bottom: 1px solid var(--warn);
+  font-size: .9rem;
+}
+
+/* ── Refused rows ─────────────────────────────────────────────────────────── */
+
+.reject-row {
+  display: grid;
+  gap: .15rem;
+  padding: .55rem 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.reject-row:last-child { border-bottom: 0; }
+
+.reject-why { font-size: .9rem; }
+
+.reject-where {
+  font-size: .8rem;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Waiting time ─────────────────────────────────────────────────────────
+ *
+ * THE LONGER SOMEBODY HAS WAITED, THE LOUDER IT READS. The thresholds are the
+ * console's own and deliberately coarse: the point is not to be precise, it is
+ * that a queue of twenty rows shows which three have been there an hour.
+ */
+.row-when.is-long { color: var(--warn); font-weight: 600; }
+
+.row-when.is-very-long { color: var(--danger); font-weight: 700; }
+
+/* ── Printed documents ────────────────────────────────────────────────────
+ *
+ * INVISIBLE ON SCREEN AND THE ONLY THING ON PAPER. It is not `display: none`,
+ * because a hidden subtree is not laid out and some browsers then print it
+ * empty; it is moved off-screen instead and brought back by the print rules.
+ */
+.print-doc {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 80mm;
+}
+
+/* ── Printed documents, on screen ────────────────────────────────────────────
+ *
+ * THE NODE LAYS THE DOCUMENT OUT NOW, in columns, at the width of the printer
+ * it is aimed at. So the preview's only job is not to interfere: a fixed-pitch
+ * font and no wrapping, because every amount on a receipt is positioned by
+ * counting characters and a proportional font makes that arithmetic a lie.
+ */
+.print-sheet {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  color: #000;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  line-height: 1.35;
+
+  /* SCROLLED, NOT WRAPPED. A wrapped preview shows a receipt that is not the
+     receipt — the one thing a preview must never do. */
+  overflow-x: auto;
+  white-space: pre;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+/* Status colour on a line of text, as distinct from a whole card. */
+.bad { color: var(--danger); }
+.warn { color: var(--warn); }
+
+/* A checkbox and its words as one target. */
+.field-check { margin-bottom: 10px; }
+.field-check > label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 400;
+  cursor: pointer;
+}
+.field-check input { width: auto; }
+
+@media print {
+  /* Everything that is not the document is not printed. One rule, so a screen
+     element added later cannot leak onto the paper by default. */
+  body > * { display: none !important; }
+
+  body > .print-doc,
+  #print-doc {
+    display: block !important;
+    position: static !important;
+    left: auto !important;
+    width: auto !important;
+  }
+
+  /* A till roll is about 80mm wide and a card is pocket-sized; both come out
+     of the same page box, so the margin is small and the type is set in
+     millimetres rather than rem — a browser's root font size is the user's
+     preference and has nothing to do with paper. */
+  @page { margin: 6mm; }
+
+  .print-doc {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 3.4mm;
+    line-height: 1.45;
+    color: #000;
+    background: #fff;
+  }
+
+  /*
+   * THE DOCUMENT IS A <pre> AND THE SERVER WROTE THE LAYOUT. Nothing here may
+   * change the metrics: the paper's own line breaks, column padding and
+   * DUPLICATE banner were all computed at a character width, so a wrap or a
+   * proportional font here would print a different document from the one the
+   * thermal printer gets for the same patient.
+   */
+  .print-doc pre {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #000;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 3.1mm;
+    line-height: 1.4;
+    white-space: pre;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .print-doc h1 {
+    font-size: 4.6mm;
+    margin: 0 0 1mm;
+    text-align: center;
+    letter-spacing: .3mm;
+  }
+
+  .print-doc .print-sub {
+    text-align: center;
+    margin: 0 0 3mm;
+  }
+
+  /* PRN-4: a reprint is labelled, in the largest type on the page, at the top.
+     The whole purpose is that nobody mistakes it for a first copy. */
+  .print-doc .print-duplicate {
+    text-align: center;
+    font-size: 6mm;
+    font-weight: 700;
+    letter-spacing: 1mm;
+    margin: 0 0 2mm;
+    border: .4mm solid #000;
+    padding: 1mm;
+  }
+
+  .print-doc .print-pair {
+    display: flex;
+    justify-content: space-between;
+    gap: 4mm;
+  }
+
+  .print-doc .print-pair span:first-child { color: #000; }
+
+  .print-doc .print-pair span:last-child {
+    font-weight: 700;
+    text-align: right;
+  }
+
+  .print-doc .print-big {
+    text-align: center;
+    font-size: 7mm;
+    font-weight: 700;
+    letter-spacing: .5mm;
+    margin: 2mm 0;
+  }
+
+  .print-doc hr {
+    border: 0;
+    border-top: .3mm dashed #000;
+    margin: 2mm 0;
+  }
+
+  .print-doc .print-foot {
+    margin-top: 3mm;
+    text-align: center;
+    font-size: 3mm;
+  }
+}

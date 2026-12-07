@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Hospital.Access</RootNamespace>
+    <AssemblyName>Hospital.Access</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AlfacodeTeam.ServicePlatform.Kernel" Version="$(HkmVersion)" />
+    <ProjectReference Include="../Hospital.Data/Hospital.Data.csproj" />
+
+    <!--
+      Hospital.Sync is referenced for ONE thing: ISyncService, the contract it
+      publishes. Sign-in is when this branch's data arrives, so the access module
+      declares sync.offline in its requires[] and resolves that interface. Nothing
+      here touches SyncRepository or CloudPeer — those are the sync module's
+      internals and resolving one would throw ScopeViolationException.
+    -->
+    <ProjectReference Include="../Hospital.Sync/Hospital.Sync.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="module.json" LogicalName="module.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Hospital.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,22 @@
+<Solution>
+  <!--
+    Build order is derived from the ProjectReferences, not from this file:
+
+      Hospital.Data      the SQLite port, the schema, the unit of work
+        Hospital.Sync    the sync domain, the cloud gateway  (module: sync.offline)
+          Hospital.Access sign-in, which always goes to the cloud (module: hospital.access)
+        Hospital.Clinical patients, visits, queues           (module: hospital.operations)
+          Hospital.Node  the host: kernel composition + the local HTTP API
+      Hospital.Tests     a console harness, over a real SQLite file
+  -->
+  <Folder Name="/src/">
+    <Project Path="src/Hospital.Data/Hospital.Data.csproj" />
+    <Project Path="src/Hospital.Sync/Hospital.Sync.csproj" />
+    <Project Path="src/Hospital.Access/Hospital.Access.csproj" />
+    <Project Path="src/Hospital.Clinical/Hospital.Clinical.csproj" />
+    <Project Path="src/Hospital.Node/Hospital.Node.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Hospital.Tests/Hospital.Tests.csproj" />
+  </Folder>
+</Solution>

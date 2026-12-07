@@ -1,0 +1,14 @@
+bin/
+obj/
+artifacts/
+*.user
+.DS_Store
+
+# The node's own data. A local database holds patient records: it must never
+# reach a repository, and on a real deployment it does not live here at all.
+var/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.local
