@@ -531,25 +531,46 @@ as a second source for a version that has just been tagged — both are configur
 in `NuGet.config` and neither needs anything from you.
 
 **Iterating on the kernel itself** is the one case that needs more. Build the
-kernel's local feed and add it as an extra source for as long as you need it:
+kernel's local feed, then add it to `NuGet.config` for as long as you need it:
 
 ```bash
 # The kernel, into its own feed. Each plugin lives in its own repository and
 # packs itself the same way, into whichever directory you point its pack at.
 ( cd ../../C# && ./pack.sh )
-
-dotnet nuget add source "$PWD/../../C#/artifacts/feed" \
-    -n hkm-local --configfile NuGet.config
-dotnet nuget locals global-packages --clear            # or the cache wins
-
-# ... build and test as usual ...
-
-dotnet nuget remove source hkm-local --configfile NuGet.config
 ```
 
-That source is deliberately **not** committed. A local source that does not
-exist is `NU1301`, a hard restore failure — so committing one would mean nobody
-could clone this repository and build it, and CI could never run at all.
+```xml
+<!-- NuGet.config, two edits, BOTH of them required -->
+<packageSources>
+  ...
+  <add key="hkm-local" value="/absolute/path/to/C#/artifacts/feed" />
+</packageSources>
+
+<packageSourceMapping>
+  <packageSource key="hkm-local">
+    <package pattern="AlfacodeTeam.*" />
+    <package pattern="Hkm.Plugin.*" />
+  </packageSource>
+  ...
+</packageSourceMapping>
+```
+
+```bash
+dotnet nuget locals global-packages --clear   # or the cached 0.1.0 wins
+```
+
+**`dotnet nuget add source` on its own is not enough, and fails in a way that
+reads like the feed is empty.** Package source mapping considers only the
+sources carrying the longest matching pattern for a package id, so a source
+with no pattern of its own is never consulted for `AlfacodeTeam.*` — and the
+error is `NU1101: unable to find package AlfacodeTeam.ServicePlatform.Kernel`,
+naming a package that is sitting in the feed you just built. The CLI has no
+flag for the mapping; it has to be the XML.
+
+Undo it by deleting both edits again. The source is deliberately **not**
+committed: a local source that does not exist is `NU1301`, a hard restore
+failure, so committing one would mean nobody could clone this repository and
+build it, and CI could never run at all.
 
 See the [kernel repository](https://github.com/AlfaCode-Team/AlfacodeTeam.ServicePlatform)
 for per-OS SDK setup (macOS, Windows, Kali).
