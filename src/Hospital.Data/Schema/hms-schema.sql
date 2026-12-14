@@ -311,6 +311,7 @@ CREATE TABLE "hms_bill_items" (
     "unit_price" INTEGER NOT NULL DEFAULT 0,
     "line_total" INTEGER NOT NULL DEFAULT 0,
     "unit_cost" INTEGER NOT NULL DEFAULT 0,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -845,6 +846,7 @@ CREATE TABLE "hms_package_items" (
     "item_id" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "quantity" INTEGER NOT NULL DEFAULT 1,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1194,6 +1196,7 @@ CREATE TABLE "hms_prescription_items" (
     "unit_price" INTEGER NOT NULL DEFAULT 0,
     "dispensed" INTEGER NOT NULL DEFAULT 0,
     "dispensed_quantity" INTEGER NOT NULL DEFAULT 0,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1332,6 +1335,7 @@ CREATE TABLE "hms_purchase_order_items" (
     "received_quantity" INTEGER NOT NULL DEFAULT 0,
     "unit_cost" INTEGER NOT NULL DEFAULT 0,
     "notes" TEXT,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1735,6 +1739,7 @@ CREATE TABLE "hms_stock_transfer_items" (
     "issued_quantity" INTEGER NOT NULL DEFAULT 0,
     "received_quantity" INTEGER NOT NULL DEFAULT 0,
     "notes" TEXT,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1837,6 +1842,12 @@ CREATE TABLE "hms_users" (
     "created_by" TEXT,
     "updated_at" TEXT NOT NULL,
     "updated_by" TEXT,
+    -- Added by the cloud's 2026_12_14_000001 migration, and LAST because an
+    -- ALTER appends. `hms_users` is a shared synced table, so a pulled row
+    -- carries this key: without the column the insert fails and the whole
+    -- shared-table pull with it. It is an address for password links, never a
+    -- credential, so SyncRedaction does not blank it.
+    "email" TEXT,
     PRIMARY KEY ("id")
 );
 
@@ -1847,6 +1858,7 @@ CREATE TABLE "hms_vendor_bill_items" (
     "account_code" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "amount" INTEGER NOT NULL DEFAULT 0,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -2065,6 +2077,7 @@ CREATE INDEX "idx_hms_billitem_bill" ON "hms_bill_items" ("bill_id");
 CREATE INDEX "idx_hms_billitem_item" ON "hms_bill_items" ("item_type", "item_id");
 CREATE INDEX "idx_hms_billitem_rev" ON "hms_bill_items" ("branch_id", "rev");
 CREATE INDEX "idx_hms_billitem_source" ON "hms_bill_items" ("source_id");
+CREATE INDEX "idx_hms_billitem_line" ON "hms_bill_items" ("bill_id", "line_no");
 CREATE INDEX "idx_hms_bill_patient" ON "hms_bills" ("patient_id");
 CREATE INDEX "idx_hms_bill_rev" ON "hms_bills" ("branch_id", "rev");
 CREATE INDEX "idx_hms_bill_status" ON "hms_bills" ("branch_id", "status", "created_at");
@@ -2135,6 +2148,7 @@ CREATE INDEX "idx_hms_round_rev" ON "hms_nursing_rounds" ("branch_id", "rev");
 CREATE INDEX "idx_hms_packageitem_item" ON "hms_package_items" ("item_type", "item_id");
 CREATE INDEX "idx_hms_packageitem_package" ON "hms_package_items" ("package_id");
 CREATE INDEX "idx_hms_packageitem_rev" ON "hms_package_items" ("branch_id", "rev");
+CREATE INDEX "idx_hms_packageitem_line" ON "hms_package_items" ("package_id", "line_no");
 CREATE INDEX "idx_hms_package_active" ON "hms_packages" ("branch_id", "is_active");
 CREATE INDEX "idx_hms_package_rev" ON "hms_packages" ("branch_id", "rev");
 CREATE UNIQUE INDEX "uq_hms_package_code" ON "hms_packages" ("branch_id", "code");
@@ -2179,6 +2193,7 @@ CREATE UNIQUE INDEX "uq_hms_preauth_no" ON "hms_preauthorizations" ("branch_id",
 CREATE INDEX "idx_hms_prescitem_med" ON "hms_prescription_items" ("medicine_id");
 CREATE INDEX "idx_hms_prescitem_presc" ON "hms_prescription_items" ("prescription_id");
 CREATE INDEX "idx_hms_prescitem_rev" ON "hms_prescription_items" ("branch_id", "rev");
+CREATE INDEX "idx_hms_prescitem_line" ON "hms_prescription_items" ("prescription_id", "line_no");
 CREATE INDEX "idx_hms_presc_queue" ON "hms_prescriptions" ("branch_id", "status");
 CREATE INDEX "idx_hms_presc_rev" ON "hms_prescriptions" ("branch_id", "rev");
 CREATE INDEX "idx_hms_presc_visit" ON "hms_prescriptions" ("visit_id");
@@ -2194,6 +2209,7 @@ CREATE INDEX "idx_hms_procedure_rev" ON "hms_procedures" ("branch_id", "rev");
 CREATE INDEX "idx_hms_poitem_medicine" ON "hms_purchase_order_items" ("medicine_id");
 CREATE INDEX "idx_hms_poitem_po" ON "hms_purchase_order_items" ("purchase_order_id");
 CREATE INDEX "idx_hms_poitem_rev" ON "hms_purchase_order_items" ("branch_id", "rev");
+CREATE INDEX "idx_hms_poitem_line" ON "hms_purchase_order_items" ("purchase_order_id", "line_no");
 CREATE INDEX "idx_hms_po_queue" ON "hms_purchase_orders" ("branch_id", "status", "ordered_on");
 CREATE INDEX "idx_hms_po_rev" ON "hms_purchase_orders" ("branch_id", "rev");
 CREATE INDEX "idx_hms_po_vendor" ON "hms_purchase_orders" ("vendor_id");
@@ -2244,6 +2260,7 @@ CREATE INDEX "idx_hms_stock_when" ON "hms_stock_movements" ("branch_id", "moved_
 CREATE INDEX "idx_hms_transferitem_medicine" ON "hms_stock_transfer_items" ("medicine_id");
 CREATE INDEX "idx_hms_transferitem_rev" ON "hms_stock_transfer_items" ("branch_id", "rev");
 CREATE INDEX "idx_hms_transferitem_transfer" ON "hms_stock_transfer_items" ("stock_transfer_id");
+CREATE INDEX "idx_hms_transferitem_line" ON "hms_stock_transfer_items" ("stock_transfer_id", "line_no");
 CREATE INDEX "idx_hms_transfer_from" ON "hms_stock_transfers" ("from_location_id");
 CREATE INDEX "idx_hms_transfer_queue" ON "hms_stock_transfers" ("branch_id", "status", "requested_at");
 CREATE INDEX "idx_hms_transfer_rev" ON "hms_stock_transfers" ("branch_id", "rev");
@@ -2255,9 +2272,11 @@ CREATE UNIQUE INDEX "uq_hms_user_role" ON "hms_user_roles" ("user_id", "role");
 CREATE INDEX "idx_hms_user_branch" ON "hms_users" ("branch_id", "is_active");
 CREATE INDEX "idx_hms_user_rev" ON "hms_users" ("branch_id", "rev");
 CREATE UNIQUE INDEX "uq_hms_user_username" ON "hms_users" ("username");
+CREATE UNIQUE INDEX "uq_hms_user_email" ON "hms_users" ("email");
 CREATE INDEX "idx_hms_vbillitem_account" ON "hms_vendor_bill_items" ("account_id");
 CREATE INDEX "idx_hms_vbillitem_bill" ON "hms_vendor_bill_items" ("vendor_bill_id");
 CREATE INDEX "idx_hms_vbillitem_rev" ON "hms_vendor_bill_items" ("branch_id", "rev");
+CREATE INDEX "idx_hms_vbillitem_line" ON "hms_vendor_bill_items" ("vendor_bill_id", "line_no");
 CREATE INDEX "idx_hms_vbill_due" ON "hms_vendor_bills" ("branch_id", "status", "due_on");
 CREATE INDEX "idx_hms_vbill_rev" ON "hms_vendor_bills" ("branch_id", "rev");
 CREATE INDEX "idx_hms_vbill_vendor" ON "hms_vendor_bills" ("vendor_id");

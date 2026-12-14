@@ -13,6 +13,15 @@
  *
  * TWO SCHEMES, because a hospital runs at night. The dark one is not an
  * inversion — the ink and line values are chosen separately so contrast holds.
+ *
+ * EVERY INK TOKEN MEETS WCAG AA (4.5:1) ON EVERY SURFACE IT IS USED ON,
+ * including --ink-faint, which carries "taken 7 days ago", the "optional"
+ * markers and the "Send to" label. It was measured at 3.91:1 light and
+ * 4.36:1 dark — a fail at the 0.8rem it is actually rendered at — and was
+ * darkened/lightened until it cleared on panel, bg AND panel-2:
+ *   light #6b665f -> 5.69 / 5.17 / 5.45
+ *   dark  #9b948e -> 5.36 / 5.93 / 4.89
+ * Re-measure before changing either value.
  */
 
 :root {
@@ -21,7 +30,7 @@
   --panel-2: #fafaf9;
   --ink: #1c1917;
   --ink-soft: #57534e;
-  --ink-faint: #85807b;
+  --ink-faint: #6b665f;
   --line: #d6d3d1;
   --line-soft: #e7e5e4;
   --accent: #15616d;
@@ -51,14 +60,30 @@
   --tap: 44px;
 }
 
+/*
+ * THE SCHEME, AND HOW IT IS CHOSEN.
+ *
+ * prefers-color-scheme ALONE WAS THE OPERATING SYSTEM'S SETTING, which on a
+ * shared reception machine is whatever the day shift left it on — the night
+ * nurse could not change it without an administrator account. So the dark
+ * tokens are declared twice, deliberately:
+ *
+ *   - under the media query, for a console nobody has overridden
+ *     (:not([data-theme="light"]) lets a person force light on a dark machine);
+ *   - under [data-theme="dark"], for a person who chose it.
+ *
+ * KEEP THE TWO BLOCKS IDENTICAL. They are the same values written twice
+ * because CSS custom properties cannot be shared between selectors.
+ */
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #191817;
     --panel: #232120;
     --panel-2: #2b2827;
     --ink: #f2f0ee;
     --ink-soft: #b4ada8;
-    --ink-faint: #8b847f;
+    --ink-faint: #9b948e;
     --line: #3b3835;
     --line-soft: #2e2b29;
     --accent: #3b94a3;
@@ -82,6 +107,37 @@
 
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #191817;
+  --panel: #232120;
+  --panel-2: #2b2827;
+  --ink: #f2f0ee;
+  --ink-soft: #b4ada8;
+  --ink-faint: #9b948e;
+  --line: #3b3835;
+  --line-soft: #2e2b29;
+  --accent: #3b94a3;
+  --accent-ink: #0d1718;
+  --accent-soft: #19292c;
+  --danger: #dd8c8c;
+  --danger-soft: #2c1d1d;
+  --warn: #d7a65c;
+  --warn-soft: #2b2316;
+  --ok: #77b388;
+  --ok-soft: #1a2620;
+
+  --q-registered: #8fa3b5;
+  --q-triage: #d7a65c;
+  --q-doctor: #3b94a3;
+  --q-lab: #9c8ccb;
+  --q-payment: #c3a172;
+  --q-pharmacy: #77b388;
+  --q-cancelled: #e08b86;
+  --q-closed: #9b948e;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -149,7 +205,31 @@ p { margin: 0; }
 .btn-block { width: 100%; }
 .btn-small { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
 
-.btn-danger { color: var(--danger); border-color: var(--line); }
+/*
+ * 36px IS A MOUSE SIZE. Below the tablet breakpoint these are the queue-row
+ * actions — the buttons a triage nurse taps with a thumb while holding a
+ * clipboard — and one of them cancels a visit that cannot be reopened, so the
+ * target goes back to --tap. Above it, a pointer is doing the work and the
+ * denser row is worth having.
+ */
+@media (max-width: 559px) {
+  .btn-small { min-height: var(--tap); padding: 0 12px; }
+}
+
+/*
+ * DESTRUCTIVE, AND IT HAS TO LOOK IT. "Cancelled" is a one-way door —
+ * VisitStatus has [Cancelled] = [] and IsFinal true, so the visit can never be
+ * reopened and the patient must be registered again, losing the visit number.
+ * It sat in the "Send to" group in the same btn-small as "Lab done" until this
+ * rule; a mis-tap at a busy reception desk cost a visit.
+ */
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.btn-danger:hover:not(:disabled) { background: var(--danger-soft); filter: brightness(0.96); }
+.btn-danger:active:not(:disabled) { filter: brightness(0.92); }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -197,6 +277,24 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 
 .two { display: grid; gap: 0 12px; }
 @media (min-width: 560px) { .two { grid-template-columns: 1fr 1fr; } }
+
+/*
+ * REGISTRATION IS THE HIGHEST-FREQUENCY TASK ON THIS CONSOLE and it ran to
+ * 1014px on the 1366x768 reception PC, putting "Register patient" about 175px
+ * below the fold — a scroll on every single patient. Two columns on a wide
+ * screen bring the button back onto the first screen. A name still gets a full
+ * row, because it is the field people scan.
+ */
+@media (min-width: 900px) {
+  .form-wide { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .form-wide > .form-full { grid-column: 1 / -1; }
+
+  /* Two columns alone left the button 30px under the fold on a 768px screen,
+     which is still a scroll on every patient. Seven rows at 4px each is the
+     rest of the distance, and it tightens nothing a thumb has to hit — the
+     inputs keep their full --tap height. */
+  .form-wide .field { margin-bottom: 8px; }
+}
 
 .segmented { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
 .seg {
@@ -428,6 +526,32 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 .tile .n { font-size: 1.5rem; font-weight: 600; line-height: 1.1; }
 .tile .q { font-size: 0.85rem; color: var(--ink-soft); }
 .tile.is-idle .n { color: var(--ink-faint); font-weight: 500; }
+
+/*
+ * EIGHT OF TEN QUEUES READ "0" ON AN ORDINARY MORNING, and at full size they
+ * pushed the one patient who IS waiting below the fold on a phone. An empty
+ * queue still has to be visible — somebody has to see that triage is clear —
+ * but it does not deserve the same area as a queue with people in it.
+ */
+.tile.is-idle { min-height: 56px; padding: 8px 12px; opacity: 0.72; }
+.tile.is-idle .n { font-size: 1.1rem; }
+
+/*
+ * CLOSED AND CANCELLED ARE OUTCOMES, NOT QUEUES. Nobody is waiting in them and
+ * nobody works them, so they sit under a rule rather than in the grid of
+ * benches, where they were read as two more places a patient could be.
+ */
+.tiles-outcome {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tiles-outcome .tile { min-height: 0; padding: 6px 12px; flex: 0 1 auto; opacity: 0.8; }
+.tiles-outcome .tile .n { font-size: 1rem; display: inline; margin-right: 6px; }
+.tiles-outcome .tile .q { display: inline; }
 
 .tile[data-queue="registered"]       { --tint: var(--q-registered); }
 .tile[data-queue="waiting_triage"]   { --tint: var(--q-triage); }
@@ -856,3 +980,47 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
     font-size: 3mm;
   }
 }
+
+
+/* ── Duplicate-name warning on registration ────────────────────────────── */
+
+/*
+ * NOT AN ERROR, A QUESTION. Registering a second Grace Atim is sometimes
+ * exactly right — two people really are called that — so this never blocks the
+ * form. It shows who is already on file and lets the clerk open one instead.
+ */
+.dupes {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+}
+.dupes-head { font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+.dupes-list { margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.dupes-item {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 0.88rem; color: var(--ink-soft);
+}
+.dupes-item .row-no { font-size: 0.8rem; }
+
+/* ── Recently seen, on Find ────────────────────────────────────────────── */
+
+.recent-head {
+  margin: 14px 0 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* ── The colour-scheme toggle ──────────────────────────────────────────── */
+
+#theme-toggle { min-width: 4.5rem; }
+
+/*
+ * WHO THE PATIENT IS, on a queue row. Same weight as the rest of the meta
+ * line — it is identification, not emphasis — but it must not be the faint
+ * token, because telling two patients apart is the row's actual job.
+ */
+.row-who { color: var(--ink-soft); }

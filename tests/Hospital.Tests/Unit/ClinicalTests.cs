@@ -1,4 +1,7 @@
 using System;
+using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Exceptions;
 using Hospital.Clinical.Api.Contracts;
@@ -35,6 +38,94 @@ public static class ClinicalTests
             Assert.False(
                 Hospital.Sync.Domain.SyncCatalogue.IsSynced("hms_number_sequences"),
                 "If the counters ever sync, two branches will issue the same receipt number.");
+        });
+
+        tests.Add("clinical", "a node number can never equal a cloud number", async () =>
+        {
+            // THE INVARIANT THAT KEEPS TWO ISSUERS APART, and until now it was a
+            // coincidence nobody had written down.
+            //
+            // hms_number_sequences does not sync, which is what lets this node
+            // number a patient with the line down — and it also means the cloud
+            // holds its OWN counter for this same branch and issues from it. Both
+            // were observed in one branch on 14 December 2026: the cloud at
+            // patient 6 (HK-000006) and this node at 3 (HK-P-000003). Nothing
+            // clashed only because the two renderings differ.
+            //
+            // uq_hms_patient_no is UNIQUE (branch_id, patient_no), so the day
+            // they stop differing is the day a patient registered here is refused
+            // by the cloud. Asserting the two literal formats would pin this
+            // side only; the property that matters is that no sequence number
+            // exists for which they produce the same string.
+            await Task.CompletedTask;
+
+            for (var n = 1L; n <= 2000L; n++)
+            {
+                foreach (var kind in new[] { "patient", "visit" })
+                {
+                    var node = NumberSequence.Format("HK", kind, n);
+                    var cloud = CloudNumber("HK", kind, n);
+
+                    Assert.True(
+                        !string.Equals(node, cloud, StringComparison.Ordinal),
+                        $"The node and the cloud would both issue \"{node}\" for {kind} {n}.");
+                }
+            }
+
+            // And the shapes themselves, so a change to either is visible here
+            // rather than only as a collision two thousand patients later.
+            Assert.Equal("HK-P-000001", NumberSequence.Format("HK", "patient", 1));
+            Assert.Equal("HK-V-000001", NumberSequence.Format("HK", "visit", 1));
+            Assert.Equal("HK-000001", CloudNumber("HK", "patient", 1));
+            Assert.Equal("HK-V000001", CloudNumber("HK", "visit", 1));
+        });
+
+        tests.Add("clinical", "a branch with no code cannot issue a number at all", async () =>
+        {
+            // SRS 6.3. This used to substitute "BR", which is the collision the
+            // branch code exists to prevent wearing a disguise: two branches that
+            // both forgot to set one would issue BR-P-000001 to two different
+            // people, and nothing would say so until they synced.
+            await using var fixture = await Fixture.CreateAsync();
+
+            var sequence = new NumberSequence(fixture.Database, fixture.Clock);
+
+            await Assert.ThrowsAsync<DomainException>(
+                () => sequence.NextAsync(fixture.BranchId, "   ", "patient"),
+                "A blank branch code must refuse to issue a number.");
+        });
+
+        tests.Add("clinical", "a counter behind the records walks forward instead of failing", async () =>
+        {
+            // The counter is the fast answer; uq_hms_patient_no is the
+            // authority. A database restored from a backup taken before the last
+            // few registrations leaves the counter BEHIND — and without this the
+            // next registration is a constraint error in front of a clerk and a
+            // patient, for a number the hospital can simply skip.
+            await using var fixture = await Fixture.CreateAsync();
+
+            var sequence = new NumberSequence(fixture.Database, fixture.Clock);
+
+            // RS-P-000001 and RS-P-000002 exist; the counter still reads zero.
+            foreach (var taken in new[] { "RS-P-000001", "RS-P-000002" })
+            {
+                await fixture.Database.ExecuteAsync(
+                    "INSERT INTO hms_patients (id, patient_no, full_name, branch_id, rev, device_id, "
+                    + "created_at, updated_at) VALUES (:id, :no, :name, :branch, 0, 'test', :at, :at)",
+                    new System.Collections.Generic.Dictionary<string, object?>
+                    {
+                        ["id"] = Guid.NewGuid().ToString(),
+                        ["no"] = taken,
+                        ["name"] = "Already here",
+                        ["branch"] = fixture.BranchId,
+                        ["at"] = "2026-01-01 00:00:00",
+                    });
+            }
+
+            Assert.Equal("RS-P-000003", await sequence.NextAsync(fixture.BranchId, "RS", "patient"));
+
+            // And it keeps counting from where it landed, not from zero again.
+            Assert.Equal("RS-P-000004", await sequence.NextAsync(fixture.BranchId, "RS", "patient"));
         });
 
         tests.Add("clinical", "a patient number is zero-padded so TEXT sorts correctly", async () =>
@@ -233,5 +324,84 @@ public static class ClinicalTests
             Assert.Equal("user-1", await fixture.ValueOfAsync("hms_patients", registered.Id, "created_by"));
             Assert.Equal("test", await fixture.ValueOfAsync("hms_patients", registered.Id, "device_id"));
         });
+
+        tests.Add("clinical", "the cloud still renders a number the way we think it does", async () =>
+        {
+            // The test above is only worth anything if CloudNumber below is still
+            // the cloud's format. So when the plugin checkout is on this machine,
+            // read it: SequenceFormat.php's width, its template and its tags for
+            // the two kinds this node issues.
+            await Task.CompletedTask;
+
+            var plugin = FindPlugin();
+
+            if (plugin is null)
+            {
+                Console.WriteLine(
+                    "      (the plugin checkout was not found, so SequenceFormat.php was not read; "
+                    + "the pinned format above still ran)");
+
+                return;
+            }
+
+            var php = File.ReadAllText(Path.Combine(plugin, "Domain/Services/SequenceFormat.php"));
+
+            Assert.True(
+                Regex.IsMatch(php, @"const\s+int\s+WIDTH\s*=\s*6\s*;"),
+                "SequenceFormat.php no longer pads to six digits, so the two formats may now collide.");
+
+            Assert.True(
+                php.Contains("'%s-%s%0' . self::WIDTH . 'd'", StringComparison.Ordinal),
+                "SequenceFormat::render no longer builds the number the way CloudNumber copies.");
+
+            // The patient tag is the EMPTY string and that is the whole reason a
+            // cloud patient number has no letter in it. If it ever gains one,
+            // "HK-P000001" is still not "HK-P-000001" — but the invariant would
+            // then rest on the hyphen alone and somebody should know.
+            Assert.True(
+                Regex.IsMatch(php, @"'patient'\s*=>\s*''"),
+                "The cloud's patient tag is no longer empty; re-check the collision test.");
+
+            Assert.True(
+                Regex.IsMatch(php, @"'visit'\s*=>\s*'V'"),
+                "The cloud's visit tag is no longer 'V'; re-check the collision test.");
+        });
+    }
+
+    /// <summary>
+    /// A number as the CLOUD renders it — <c>SequenceFormat::render</c>, copied.
+    /// </summary>
+    /// <remarks>
+    /// <c>sprintf('%s-%s%06d', CODE, tag, n)</c>, where the tag is <c>'V'</c> for
+    /// a visit and EMPTY for a patient. Pinned as a literal so the collision test
+    /// means something in CI, where the plugin is not checked out, and checked
+    /// against the real file by the test directly above.
+    /// </remarks>
+    private static string CloudNumber(string branchCode, string kind, long number)
+    {
+        var tag = kind switch
+        {
+            "patient" => "",
+            "visit" => "V",
+            _ => throw new InvalidOperationException($"No cloud tag is pinned for \"{kind}\"."),
+        };
+
+        return string.Create(CultureInfo.InvariantCulture, $"{branchCode}-{tag}{number:D6}");
+    }
+
+    /// <summary>The cloud plugin's checkout, if it is on this machine.</summary>
+    private static string? FindPlugin()
+    {
+        for (var at = new DirectoryInfo(AppContext.BaseDirectory); at is not null; at = at.Parent)
+        {
+            var candidate = Path.GetFullPath(Path.Combine(at.FullName, "../../PLUGINS/PHP/hkm-plugin-hospital"));
+
+            if (File.Exists(Path.Combine(candidate, "Domain/Services/SequenceFormat.php")))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 }

@@ -33,6 +33,24 @@
    */
   var NODE_API = '/api/node';
   var TOKEN_KEY = 'hms.token';
+
+  /*
+   * THE COLOUR SCHEME, and why it is localStorage rather than sessionStorage.
+   *
+   * The token is per-tab on purpose (closing the tab ends the shift); the
+   * scheme is a property of THE MACHINE IN THE ROOM — a reception desk under a
+   * window at midday, a ward station at 3 a.m. — so it must survive the tab
+   * closing and the next person signing in. It holds no patient data and no
+   * credential, so persisting it costs nothing.
+   */
+  var THEME_KEY = 'hms.theme';
+  var THEMES = ['auto', 'light', 'dark'];
+  var THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+  var THEME_SAID = {
+    auto: 'Colour scheme: following this machine. Change it.',
+    light: 'Colour scheme: light. Change it.',
+    dark: 'Colour scheme: dark. Change it.'
+  };
   var DEVICE_KEY = 'hms.device';
 
   /*
@@ -53,6 +71,28 @@
     'waiting_lab', 'lab_done', 'waiting_payment', 'waiting_pharmacy',
     'closed', 'cancelled'
   ];
+
+  /* The two that are not benches: VisitStatus.IsFinal is exactly these. */
+  var OUTCOME = ['closed', 'cancelled'];
+
+  /*
+   * THE MODULES THIS CONSOLE ACTUALLY HAS A SCREEN FOR.
+   *
+   * The cloud's matrix covers 28 modules across 13 roles; this node draws four
+   * tabs. Printing the whole row told a midwife she may reach "maternity" and
+   * "theatre" on a console that has neither, so "You may reach" is filtered
+   * through this list. KEEP IT IN STEP with what the tabs and row actions
+   * gate on — every value here appears in a may() call somewhere below.
+   */
+  var NODE_MODULES = ['patients', 'visits', 'vitals', 'sync', 'admin'];
+
+  var NODE_MODULE_LABEL = {
+    patients: 'patients',
+    visits: 'queues and visits',
+    vitals: 'triage observations',
+    sync: 'syncing',
+    admin: 'this machine\u2019s settings'
+  };
 
   /* Shorter than the server's own labels, because these sit in a tile. The
      server's `statusLabel` is used wherever there is room for a sentence. */
@@ -177,6 +217,19 @@
   /* SRS 4.2, offered only to the roles that have it. The node decides; this
      only decides whether to draw the control. */
   function maySendAnywhere() {
+    /*
+     * THE ROLE IS NOT ENOUGH, AND owner IS THE PROOF.
+     *
+     * SRS 4.2 names the roles that may send a patient out of the usual order,
+     * and this checked that list alone — but the node gates the MOVE itself on
+     * permit.Require('visits', AccessLevel.Create), and the matrix grants owner
+     * only visits:VIEW. An owner was therefore offered "Elsewhere…" and every
+     * queue behind it, all of which answer 403. Same defect as the "Send to"
+     * group had: a role list standing in for the permission the server
+     * actually checks. Both gates, because both are real.
+     */
+    if (!may('visits', 'create')) { return false; }
+
     var roles = (state.user && state.user.roles) || [];
 
     for (var i = 0; i < roles.length; i++) {
@@ -270,8 +323,52 @@
     var rest = minutes % 60;
 
     if (hours < 8) { return hours + ' h' + (rest ? ' ' + rest + ' min' : ''); }
+    if (hours < 48) { return hours + ' h'; }
 
-    return hours + ' h';
+    /*
+     * PAST TWO DAYS, SAY DAYS. This returned raw hours without a ceiling, so a
+     * visit left open over a week read "170 h" — while the vitals line 30px
+     * away on the same row said "taken 7 days ago". One duration, two
+     * renderings, neither of which anybody converts in their head.
+     */
+    var days = Math.floor(hours / 24);
+
+    return days + (days === 1 ? ' day' : ' days');
+  }
+
+  /*
+   * HOW OLD, IN ONE VOCABULARY.
+   *
+   * The Find list rendered "34 years" for a patient registered by age and
+   * "born 1994-02-08" for one registered by date of birth — in the SAME list,
+   * so the column could not be compared at a glance. A date of birth is a
+   * record; an age is what a clinician reads. Derive the one from the other
+   * and keep the date for the card.
+   */
+  function ageText(patientish) {
+    var years = patientish.ageYears;
+
+    if (years === undefined || years === null) { years = patientish.patientAgeYears; }
+
+    if (years !== undefined && years !== null && years !== '') {
+      return years + (Number(years) === 1 ? ' year' : ' years');
+    }
+
+    var dob = patientish.dob || patientish.patientDob;
+    if (!dob) { return ''; }
+
+    var born = parseUtc(dob) || new Date(dob + 'T00:00:00Z');
+    if (isNaN(born.getTime())) { return ''; }
+
+    var now = new Date();
+    var age = now.getUTCFullYear() - born.getUTCFullYear();
+    var monthDiff = now.getUTCMonth() - born.getUTCMonth();
+
+    if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < born.getUTCDate())) { age -= 1; }
+
+    if (age < 0 || age > 130) { return ''; }
+
+    return age + (age === 1 ? ' year' : ' years');
   }
 
   function since(text) {
@@ -380,10 +477,56 @@
     var box = el('div', 'toast' + (kind ? ' is-' + kind : ''), message);
     if (requestId) { box.appendChild(el('span', 'toast-id', 'Reference ' + requestId)); }
 
-    $('toasts').appendChild(box);
+    /*
+     * A FAILURE INTERRUPTS; A CONFIRMATION WAITS ITS TURN.
+     *
+     * The toast region is aria-live="polite", which is right for "Grace Atim is
+     * now with the doctor" and wrong for "that did not save": polite means the
+     * screen reader finishes whatever it is reading first, so the one message
+     * that should stop somebody walking away arrives last. Raised per-toast
+     * rather than on the region, so only the failures assert.
+     */
+    var live = $('toasts');
+    live.setAttribute('aria-live', kind === 'bad' ? 'assertive' : 'polite');
+
+    live.appendChild(box);
     setTimeout(function () {
       if (box.parentNode) { box.parentNode.removeChild(box); }
     }, kind === 'bad' ? 9000 : 4500);
+  }
+
+  /* ── The colour scheme ──────────────────────────────────────────────── */
+
+  function currentTheme() {
+    var saved;
+    try { saved = localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) { saved = 'auto'; }
+
+    return THEMES.indexOf(saved) >= 0 ? saved : 'auto';
+  }
+
+  function applyTheme(name) {
+    var root = document.documentElement;
+
+    /* 'auto' REMOVES THE ATTRIBUTE rather than setting it to anything: the
+       stylesheet's media query is the fallback, and a value it does not know
+       would silently pin the console to light. */
+    if (name === 'auto') { root.removeAttribute('data-theme'); }
+    else { root.setAttribute('data-theme', name); }
+
+    var button = $('theme-toggle');
+    if (!button) { return; }
+
+    var label = $('theme-label');
+    if (label) { label.textContent = THEME_LABEL[name]; }
+    button.setAttribute('aria-label', THEME_SAID[name]);
+  }
+
+  function cycleTheme() {
+    var next = THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length];
+
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* private mode */ }
+
+    applyTheme(next);
   }
 
   /* Clear every field error inside a form. */
@@ -528,6 +671,127 @@
     });
   }
 
+  /* ── Patients this console has just dealt with ────────────────────────
+   *
+   * THE COMMONEST SEARCH ON A RECEPTION DESK is for somebody registered twenty
+   * minutes ago who has come back from the lab — and on this branch, typing
+   * their name returns five people with the same one. Find was a bare box with
+   * nothing in it until you typed.
+   *
+   * sessionStorage, NOT localStorage, and that is a deliberate difference from
+   * the colour scheme. This is PATIENT DATA on a shared reception machine: it
+   * must die with the tab exactly as the token does, not sit there for the next
+   * shift to read. It is also cleared on sign-out.
+   */
+  var RECENT_KEY = 'hms.recent';
+  var RECENT_MAX = 8;
+
+  function recentPatients() {
+    try { return JSON.parse(sessionStorage.getItem(RECENT_KEY) || '[]') || []; }
+    catch (e) { return []; }
+  }
+
+  function rememberPatient(patient) {
+    if (!patient || !patient.id) { return; }
+
+    var keep = {
+      id: patient.id,
+      fullName: patient.fullName,
+      patientNo: patient.patientNo,
+      sex: patient.sex,
+      ageYears: patient.ageYears,
+      dob: patient.dob,
+      phone: patient.phone
+    };
+
+    var list = recentPatients().filter(function (p) { return p.id !== keep.id; });
+    list.unshift(keep);
+
+    try { sessionStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX))); }
+    catch (e) { /* private mode, or full */ }
+  }
+
+  function forgetPatients() {
+    try { sessionStorage.removeItem(RECENT_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function renderRecent() {
+    var box = clear($('find-recent'));
+
+    /* Only when the box is empty — a search result must never be sitting above
+       a list of unrelated people. */
+    if (($('term').value || '').trim()) { show(box, false); return; }
+
+    var list = recentPatients();
+    if (!list.length) { show(box, false); return; }
+
+    show(box, true);
+    box.appendChild(el('div', 'recent-head', 'Seen at this desk'));
+
+    var rows = el('div', 'rows');
+    list.forEach(function (patient) { rows.appendChild(patientRow(patient)); });
+    box.appendChild(rows);
+  }
+
+  /* ── Which hospital this machine belongs to ───────────────────────────
+   *
+   * THE SIGN-IN CARD SAID "Hospital branch node", which is what this program
+   * is called by the people who write it. The person signing in works at a
+   * named hospital, at one named branch, and seeing both is also how they know
+   * they are at the right machine — a real question on a site with a reception
+   * desk and three ward stations.
+   *
+   * CACHED, because the names arrive with the login response and the card is
+   * drawn before anybody has logged in. A hospital's name is not a credential
+   * and not patient data, so localStorage is the right place: it survives the
+   * tab closing, which is the whole point.
+   */
+  var WHERE_KEY = 'hms.where';
+
+  function rememberWhere(login) {
+    if (!login) { return; }
+
+    var hospital = '';
+
+    /* settings.hospital is a JSON STRING on the wire, not an object — it is
+       stored as one blob per settings key on the cloud. */
+    try {
+      var raw = login.settings && login.settings.hospital;
+      if (raw) { hospital = (JSON.parse(raw) || {}).name || ''; }
+    } catch (e) { hospital = ''; }
+
+    var branch = (login.branch && login.branch.name) || '';
+    var where = [hospital, branch].filter(Boolean).join(' \u2014 ');
+
+    if (!where) { return; }
+
+    try { localStorage.setItem(WHERE_KEY, where); } catch (e) { /* private mode */ }
+
+    showWhere(where);
+  }
+
+  function showWhere(where) {
+    var title = $('signin-title');
+    var sub = $('signin-where');
+    if (!title || !sub) { return; }
+
+    if (!where) { return; }
+
+    var parts = where.split(' \u2014 ');
+    title.textContent = parts[0] || 'Hospital branch';
+
+    if (parts.length > 1) {
+      sub.textContent = parts.slice(1).join(' \u2014 ');
+      show(sub, true);
+    }
+  }
+
+  function restoreWhere() {
+    var saved;
+    try { saved = localStorage.getItem(WHERE_KEY) || ''; } catch (e) { saved = ''; }
+    showWhere(saved);
+  }
+
   /* ── Entering and leaving the console ─────────────────────────────────── */
 
   function enterConsole(user, hydration, login) {
@@ -537,6 +801,7 @@
     applyPermissions();
 
     $('branch-code').textContent = (user && user.branchCode) || '··';
+    rememberWhere(login);
     $('whoami').textContent = (user && (user.fullName || user.username)) || '';
     $('whoami').title = user
       ? (user.fullName || user.username) + ((user.roles && user.roles.length)
@@ -645,6 +910,7 @@
     state.user = null;
     state.patient = null;
     try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+    forgetPatients();
 
     show($('app'), false);
     show($('signin'), true);
@@ -696,7 +962,7 @@
 
     if (view === 'queues') { refreshQueues(); }
     if (view === 'node') { refreshNode(); }
-    if (view === 'find') { $('term').focus(); }
+    if (view === 'find') { $('term').focus(); renderRecent(); }
     if (view === 'register') { $('fullName').focus(); }
   }
 
@@ -716,12 +982,28 @@
     var box = clear($('queue-tiles'));
     var counts = state.counts;
 
+    /* THIS RUNS ON EVERY POLL. The outcome strip lives outside #queue-tiles so
+       the grid can be the benches alone, which means clear() does not reach it
+       — and without this, every refresh left another copy behind. */
+    var stale = document.querySelector('.tiles-outcome');
+    if (stale && stale.parentNode) { stale.parentNode.removeChild(stale); }
+
     var names = QUEUE_ORDER.slice();
     Object.keys(counts).forEach(function (key) {
       if (names.indexOf(key) < 0) { names.push(key); }
     });
 
-    names.forEach(function (name) {
+    /*
+     * CLOSED AND CANCELLED ARE NOT QUEUES. Nobody is waiting in them, nobody
+     * works them, and nothing can leave them — VisitStatus.IsFinal is exactly
+     * these two. Sitting in the same grid as the benches they read as two more
+     * places a patient could be standing, and on a phone they pushed the one
+     * patient who IS waiting further down. They stay reachable, under a rule.
+     */
+    var outcomes = names.filter(function (name) { return OUTCOME.indexOf(name) >= 0; });
+    var benches = names.filter(function (name) { return OUTCOME.indexOf(name) < 0; });
+
+    function tileFor(name, into) {
       var n = counts[name] || 0;
 
       var tile = el('button', 'tile' + (n === 0 ? ' is-idle' : ''));
@@ -742,8 +1024,18 @@
         else { clear($('queue-list')); }
       });
 
-      box.appendChild(tile);
-    });
+      into.appendChild(tile);
+    }
+
+    benches.forEach(function (name) { tileFor(name, box); });
+
+    if (outcomes.length) {
+      var outcomeBox = el('div', 'tiles-outcome');
+      outcomes.forEach(function (name) { tileFor(name, outcomeBox); });
+
+      /* Outside .tiles, so the grid is the benches and nothing else. */
+      box.parentNode.insertBefore(outcomeBox, box.nextSibling);
+    }
   }
 
   /*
@@ -857,6 +1149,27 @@
       meta.appendChild(document.createTextNode(' '));
       meta.appendChild(el('span', 'row-no', visit.visitNo));
     }
+
+    /*
+     * WHO THIS IS, not just what they are called. The row carried the name and
+     * the patient number; five of this branch's nine patients are called
+     * "Grace Atim" and a number is not what anybody reads across a counter.
+     * Sex and age are what clinical staff use to tell two people apart, the
+     * Find list already showed both, and the queue row simply had not.
+     */
+    var identity = [];
+    if (visit.patientSex) { identity.push(visit.patientSex); }
+
+    var visitAge = ageText(visit);
+    if (visitAge) { identity.push(visitAge); }
+
+    if (identity.length) {
+      /* The separator belongs INSIDE the span, so the visit number and the
+         sex do not read as one token ("HK-V000005 female"). */
+      meta.appendChild(document.createTextNode(' '));
+      meta.appendChild(el('span', 'row-who', '\u00b7 ' + identity.join(' \u00b7 ')));
+    }
+
     row.appendChild(meta);
 
     /* How urgent triage judged this patient. It lives on the VITALS, because
@@ -884,93 +1197,132 @@
      * into this file. VisitStatus owns which moves are legal; a second copy
      * here would drift and start offering moves the node then refuses.
      */
-    var next = visit.nextStatuses || [];
+    /*
+     * nextStatuses IS THE DOMAIN'S ANSWER, NOT THIS PERSON'S.
+     * VisitStatus.NextFrom(status) takes no roles, so the server returns the
+     * same list to everybody — while VisitService refuses the move itself with
+     * permit.Require('visits', AccessLevel.Create) BEFORE it ever consults
+     * MayMove. Drawn ungated, that handed owner, bloodbank and records a row of
+     * buttons where every one answered 403, which is the exact thing
+     * applyPermissions() exists to prevent.
+     */
+    var next = may('visits', 'create') ? (visit.nextStatuses || []) : [];
+
+    /*
+     * THE ACTION ROW IS NOT THE "SEND TO" GROUP, and conflating the two cost
+     * somebody their Slip button: this whole block used to be inside
+     * `if (next.length)`, so gating the moves on visits:create took Vitals,
+     * Elsewhere…, Slip and Void vitals with it. A person who may not move a
+     * visit may still print the slip for it, and a nurse who may not move it
+     * may still record the observations. Each control carries its own gate.
+     */
+    var actions = el('div', 'row-actions');
+
     if (next.length) {
-      var actions = el('div', 'row-actions');
       actions.appendChild(el('span', 'lbl', 'Send to'));
 
       next.forEach(function (to) {
-        var button = el('button', 'btn btn-small', label(to));
+        /*
+         * CANCELLING IS NOT A STEP ALONG THE PATH, though the domain models it
+         * as one: `cancelled` is in Onward from EVERY status, so it arrives
+         * here in the same list as "Lab done" and was drawn in the same
+         * btn-small. VisitStatus has [Cancelled] = [] and IsFinal true — the
+         * visit can never be reopened, and the patient has to be registered
+         * again under a NEW visit number. It gets the destructive style; it
+         * is already last in every Onward list, so no reordering is needed.
+         */
+        var destructive = to === 'cancelled';
+        var button = el('button', 'btn btn-small' + (destructive ? ' btn-danger' : ''), label(to));
         button.type = 'button';
+
+        if (destructive) {
+          button.title = 'Cancel this visit. It cannot be reopened.';
+        }
+
         button.addEventListener('click', function () {
           moveVisit(visit, to, row);
         });
         actions.appendChild(button);
       });
-
-      /*
-       * VITALS FIRST, because on the triage queue it is the whole job: the
-       * nurse takes the measurements and the save sends the patient on, so
-       * the ordinary path is one button rather than two.
-       */
-      var vitals = el('button', 'btn btn-small', visit.vitals ? 'Vitals again' : 'Vitals');
-      vitals.type = 'button';
-      vitals.addEventListener('click', function () { askVitals(visit); });
-      show(vitals, may('vitals', 'create'));
-
-      /* BEFORE the "Send to" label, not after it. Sitting inside that group it
-         read as "Send to: Vitals again", which is not what the button does. */
-      actions.insertBefore(vitals, actions.firstChild);
-
-      /*
-       * THE MANUAL SEND — SRS 4.2, and behind one extra click on purpose.
-       *
-       * A receptionist or an administrator may send a patient to any queue at
-       * any time, and that is a real need: the lab closed early, this patient
-       * must see the doctor now. But it is the EXCEPTION, so it is not a row of
-       * buttons sitting at the same weight as the ordinary step — the ordinary
-       * step should stay the easiest thing to do. The node refuses it for
-       * anybody else regardless of what this draws.
-       */
-      if (maySendAnywhere()) {
-        var more = el('button', 'btn btn-small btn-quiet', 'Elsewhere…');
-        more.type = 'button';
-        more.title = 'Send this patient to a queue out of the usual order. It is recorded as a manual send.';
-        more.addEventListener('click', function () {
-          more.remove();
-
-          QUEUE_ORDER.forEach(function (to) {
-            if (to === visit.status || next.indexOf(to) >= 0) { return; }
-
-            var button = el('button', 'btn btn-small btn-quiet', label(to));
-            button.type = 'button';
-            button.addEventListener('click', function () { moveVisit(visit, to, row); });
-            actions.appendChild(button);
-          });
-        });
-        actions.appendChild(more);
-      }
-
-      /*
-       * THE SLIP. What the patient carries to the next bench, and the only
-       * thing on this row that leaves the building — so it is printed from
-       * here rather than from a separate screen nobody would open.
-       */
-      if (may('visits', 'view')) {
-        var slip = el('button', 'btn btn-small btn-quiet', 'Slip');
-        slip.type = 'button';
-        slip.title = 'Print this visit slip. A second one is marked DUPLICATE.';
-        slip.addEventListener('click', function () { printSlip(visit, slip); });
-        actions.appendChild(slip);
-      }
-
-      /*
-       * TAKING A READING BACK — 'vitals' at ALL, which the matrix grants only
-       * to triage and the nurse. It does NOT move the patient back: by the time
-       * somebody notices the numbers were entered on the wrong patient, that
-       * patient has physically walked to the doctor's room and this screen is
-       * not the authority on where they are. What it undoes is the chart.
-       */
-      if (visit.vitals && visit.vitals.id && may('vitals', 'all')) {
-        var undo = el('button', 'btn btn-small btn-quiet', 'Void vitals');
-        undo.type = 'button';
-        undo.title = 'Take this reading back. It stays on record as voided, with your reason.';
-        undo.addEventListener('click', function () { voidVitals(visit, undo); });
-        actions.appendChild(undo);
-      }
-
-      row.appendChild(actions);
     }
+
+    /*
+     * VITALS FIRST, because on the triage queue it is the whole job: the
+     * nurse takes the measurements and the save sends the patient on, so
+     * the ordinary path is one button rather than two.
+     */
+    var vitals = el('button', 'btn btn-small', visit.vitals ? 'Vitals again' : 'Vitals');
+    vitals.type = 'button';
+    vitals.addEventListener('click', function () { askVitals(visit); });
+    show(vitals, may('vitals', 'create'));
+
+    /* BEFORE the "Send to" label, not after it. Sitting inside that group it
+       read as "Send to: Vitals again", which is not what the button does. */
+    actions.insertBefore(vitals, actions.firstChild);
+
+    /*
+     * THE MANUAL SEND — SRS 4.2, and behind one extra click on purpose.
+     *
+     * A receptionist or an administrator may send a patient to any queue at
+     * any time, and that is a real need: the lab closed early, this patient
+     * must see the doctor now. But it is the EXCEPTION, so it is not a row of
+     * buttons sitting at the same weight as the ordinary step — the ordinary
+     * step should stay the easiest thing to do. The node refuses it for
+     * anybody else regardless of what this draws.
+     */
+    if (maySendAnywhere()) {
+      var more = el('button', 'btn btn-small btn-quiet', 'Elsewhere…');
+      more.type = 'button';
+      more.title = 'Send this patient to a queue out of the usual order. It is recorded as a manual send.';
+      more.addEventListener('click', function () {
+        more.remove();
+
+        QUEUE_ORDER.forEach(function (to) {
+          if (to === visit.status || next.indexOf(to) >= 0) { return; }
+
+          var button = el('button', 'btn btn-small btn-quiet', label(to));
+          button.type = 'button';
+          button.addEventListener('click', function () { moveVisit(visit, to, row); });
+          actions.appendChild(button);
+        });
+      });
+      actions.appendChild(more);
+    }
+
+    /*
+     * THE SLIP. What the patient carries to the next bench, and the only
+     * thing on this row that leaves the building — so it is printed from
+     * here rather than from a separate screen nobody would open.
+     */
+    if (may('visits', 'view')) {
+      var slip = el('button', 'btn btn-small btn-quiet', 'Slip');
+      slip.type = 'button';
+      slip.title = 'Print this visit slip. A second one is marked DUPLICATE.';
+      slip.addEventListener('click', function () { printSlip(visit, slip); });
+      actions.appendChild(slip);
+    }
+
+    /*
+     * TAKING A READING BACK — 'vitals' at ALL, which the matrix grants only
+     * to triage and the nurse. It does NOT move the patient back: by the time
+     * somebody notices the numbers were entered on the wrong patient, that
+     * patient has physically walked to the doctor's room and this screen is
+     * not the authority on where they are. What it undoes is the chart.
+     */
+    if (visit.vitals && visit.vitals.id && may('vitals', 'all')) {
+      var undo = el('button', 'btn btn-small btn-danger', 'Void vitals');
+      undo.type = 'button';
+      undo.title = 'Take this reading back. It stays on record as voided, with your reason.';
+      undo.addEventListener('click', function () { voidVitals(visit, undo); });
+      actions.appendChild(undo);
+    }
+
+    /*
+     * AN EMPTY ACTION ROW IS NOT AN ACTION ROW. A view-only role on a queue
+     * they cannot move gets no buttons at all, and an 'row-actions' div with
+     * nothing in it still carries its top margin.
+     */
+    if (actions.firstChild) { row.appendChild(actions); }
 
     return row;
   }
@@ -1077,6 +1429,28 @@
   }
 
   function moveVisit(visit, to, row) {
+    /*
+     * THE ONLY IRREVERSIBLE THING ON THIS SCREEN, AND IT WAS THE ONLY ONE THAT
+     * DID NOT ASK. Removing a printer, abandoning a print job and signing a
+     * colleague out all call window.confirm; cancelling a visit — which cannot
+     * be undone by anybody, here or in the cloud — fired on a single tap, from
+     * a 36px button sitting beside the ordinary next step.
+     *
+     * The patient is NAMED in the question, because a row is one of several on
+     * screen and "are you sure?" does not tell you which one you hit.
+     */
+    if (to === 'cancelled') {
+      var who = visit.patientName || 'this patient';
+      var no = visit.visitNo ? ' (' + visit.visitNo + ')' : '';
+
+      if (!window.confirm(
+            'Cancel ' + who + '\u2019s visit' + no + '?\n\n'
+            + 'A cancelled visit cannot be reopened. If they are seen today they '
+            + 'will need a new visit, with a new number.')) {
+        return;
+      }
+    }
+
     var buttons = row.querySelectorAll('button');
     for (var i = 0; i < buttons.length; i++) { buttons[i].disabled = true; }
     row.classList.add('is-busy');
@@ -1259,6 +1633,7 @@
     api('POST', '/patients', body).then(function (patient) {
       form.reset();
       ageMode('years');
+      rememberPatient(patient);
       showNewPatient(patient);
       toast('good', 'Registered ' + (patient.fullName || 'the patient')
         + ' as ' + (patient.patientNo || 'a new patient') + '.');
@@ -1343,6 +1718,8 @@
    * the search exists to prevent.
    */
   function runFind(term) {
+    show($('find-recent'), false);
+
     var box = clear($('find-results'));
     var want = Math.max(PAGE, state.found || PAGE);
 
@@ -1401,6 +1778,111 @@
       });
   }
 
+  /* ── Registering somebody who is already on file ───────────────────────
+   *
+   * THE COMMONEST WAY A HOSPITAL RECORD SET ROTS, and this branch is already
+   * living it: of nine patients, five are "Grace Atim" and three are "Amina
+   * Nakato" — identical on name, sex, age AND phone, because nothing ever
+   * asked. Once they exist nothing can tell them apart, so the only moment
+   * worth spending is BEFORE the second one is written.
+   *
+   * IT NEVER BLOCKS. Two people really are called Grace Atim, and a console
+   * that refuses the second one teaches staff to type "Grace Atim 2". What it
+   * does is show who is already there and offer to open a visit on them
+   * instead, which is what the clerk wanted in nearly every real case.
+   */
+  var DUPE_WAIT = 400;
+
+  function watchForDuplicates() {
+    var input = $('fullName');
+    var box = $('dupe-warning');
+    if (!input || !box) { return; }
+
+    var timer = null;
+    var lastAsked = '';
+
+    function hide() { clear(box); show(box, false); }
+
+    input.addEventListener('input', function () {
+      if (timer) { window.clearTimeout(timer); }
+
+      var term = input.value.trim();
+
+      /* Two characters match half the register; the lookup is not useful until
+         there is a name to match. */
+      if (term.length < 3) { lastAsked = ''; hide(); return; }
+
+      timer = window.setTimeout(function () {
+        if (term === lastAsked) { return; }
+        lastAsked = term;
+
+        api('GET', '/patients?term=' + encodeURIComponent(term) + '&limit=6')
+          .then(function (patients) {
+            /* The clerk kept typing while this was in flight; that answer is
+               about a name they have already moved on from. */
+            if (input.value.trim() !== term) { return; }
+            if (!patients || !patients.length) { hide(); return; }
+
+            drawDuplicates(box, patients);
+          })
+          .catch(function () {
+            /* A failed lookup must never stand between a patient and being
+               registered. Silent: the form still works. */
+            hide();
+          });
+      }, DUPE_WAIT);
+    });
+
+    /* Cleared form, cleared warning. */
+    var form = $('register-form');
+    if (form) { form.addEventListener('reset', function () { lastAsked = ''; hide(); }); }
+  }
+
+  function drawDuplicates(box, patients) {
+    clear(box);
+
+    var n = patients.length;
+    box.appendChild(el('div', 'dupes-head',
+      n === 1
+        ? 'One patient is already registered under this name.'
+        : n + ' patients are already registered under this name.'));
+
+    var list = el('div', 'dupes-list');
+
+    patients.slice(0, 5).forEach(function (patient) {
+      var item = el('div', 'dupes-item');
+      item.appendChild(el('span', 'row-name', patient.fullName || '(no name)'));
+      if (patient.patientNo) { item.appendChild(el('span', 'row-no', patient.patientNo)); }
+
+      var bits = [];
+      if (patient.sex) { bits.push(patient.sex); }
+      var age = ageText(patient);
+      if (age) { bits.push(age); }
+      if (patient.phone) { bits.push(patient.phone); }
+      if (bits.length) { item.appendChild(el('span', '', bits.join(' \u00b7 '))); }
+
+      /* THE WAY OUT OF THE DUPLICATE, offered where the mistake happens.
+         Only to somebody who may open a visit; everyone else still sees who
+         is on file, which is the part that prevents the second record. */
+      if (may('visits', 'create')) {
+        var open = el('button', 'btn btn-small', 'Open a visit');
+        open.type = 'button';
+        open.addEventListener('click', function () { askVisit(patient); });
+        item.appendChild(open);
+      }
+
+      list.appendChild(item);
+    });
+
+    box.appendChild(list);
+
+    box.appendChild(el('div', 'row-when',
+      'If this is somebody new who happens to share the name, carry on \u2014 '
+      + 'registering is not blocked.'));
+
+    show(box, true);
+  }
+
   function patientRow(patient) {
     var row = el('div', 'row');
 
@@ -1411,11 +1893,10 @@
 
     var bits = [];
     if (patient.sex) { bits.push(patient.sex); }
-    if (patient.ageYears !== undefined && patient.ageYears !== null) {
-      bits.push(patient.ageYears + ' years');
-    } else if (patient.dob) {
-      bits.push('born ' + patient.dob);
-    }
+
+    var age = ageText(patient);
+    if (age) { bits.push(age); }
+
     if (patient.phone) { bits.push(patient.phone); }
     if (bits.length) { row.appendChild(el('div', 'row-meta', bits.join(' · '))); }
 
@@ -1596,6 +2077,7 @@
 
   function askVisit(patient) {
     state.patient = patient;
+    rememberPatient(patient);
 
     $('visit-for').textContent = (patient.fullName || 'This patient')
       + (patient.patientNo ? ' · ' + patient.patientNo : '');
@@ -2607,12 +3089,16 @@
     var facts = el('dl', 'facts');
 
     facts.appendChild(fact('Branch', status.branchCode || '—'));
+    /* "configured" ANSWERS A QUESTION NOBODY ASKED. What the person standing
+       here wants to know is whether the line is up right now, and the sync
+       status already knows: a successful sync is the only proof there is. */
     facts.appendChild(fact('Cloud',
-      status.peerConfigured ? 'configured' : 'not configured — this node cannot sync or sign anybody in'));
+      !status.peerConfigured
+        ? 'not set up — this node cannot sync or sign anybody in'
+        : (status.lastSuccessAt
+            ? 'reached ' + since(status.lastSuccessAt)
+            : 'set up, but this node has never reached it')));
     facts.appendChild(fact('Records waiting to send', String(status.pendingRecords || 0)));
-    facts.appendChild(fact('Local revision', String(status.currentRev || 0)));
-    facts.appendChild(fact('Sent up to', String(status.pushedThrough || 0)));
-    facts.appendChild(fact('Received up to', String(status.pulledThrough || 0)));
     facts.appendChild(fact('Last successful sync',
       status.lastSuccessAt ? exact(status.lastSuccessAt) + ' (' + since(status.lastSuccessAt) + ')' : 'never'));
     facts.appendChild(fact('Out of date', status.isStale ? 'yes' : 'no'));
@@ -2632,6 +3118,26 @@
 
     panel.appendChild(facts);
 
+    /*
+     * THE REVISION COUNTERS, OUT OF THE WAY.
+     *
+     * "Local revision 109 / Sent up to 94 / Received up to 519" sat in the
+     * same list as "Records waiting to send" and "Last successful sync", and
+     * there is no decision anybody in a clinic makes on them. They are support
+     * numbers — the first thing to ask for when sync is misbehaving — so they
+     * stay, behind a disclosure that says what they are for.
+     */
+    var details = el('details', 'more');
+    var summary = el('summary', null, 'Details for support');
+    details.appendChild(summary);
+
+    var inner = el('dl', 'facts');
+    inner.appendChild(fact('Local revision', String(status.currentRev || 0)));
+    inner.appendChild(fact('Sent up to', String(status.pushedThrough || 0)));
+    inner.appendChild(fact('Received up to', String(status.pulledThrough || 0)));
+    details.appendChild(inner);
+    panel.appendChild(details);
+
     if (state.user) {
       var who = el('div', 'row-actions');
       who.appendChild(el('span', 'lbl', 'Signed in as'));
@@ -2648,13 +3154,29 @@
      * is the SERVER'S answer — so if it disagrees with what the console drew,
      * that is visible here rather than being argued about.
      */
-    var modules = Object.keys(state.permissions || {});
+    /*
+     * ONLY WHAT THIS CONSOLE CAN ACTUALLY OPEN.
+     *
+     * The raw matrix row was printed verbatim, so a lab technician was told she
+     * may reach "bloodbank (create), coding (view), procurement (view)" and a
+     * records officer got fifteen entries including "dhis2 (all)" — modules
+     * this node has no screen for and will not grow one. Three tabs, fifteen
+     * promises. A person who reads that goes looking for screens that do not
+     * exist, and the one useful thing the list does — answering "why can I not
+     * see Register" — is buried in the noise.
+     *
+     * NODE_MODULES is what this console actually draws. Anything else the
+     * cloud grants is real, and belongs on the cloud's own screens.
+     */
+    var reachable = NODE_MODULES.filter(function (name) {
+      return (state.permissions || {})[name];
+    });
 
-    if (modules.length) {
+    if (reachable.length) {
       var what = el('div', 'row-actions');
-      what.appendChild(el('span', 'lbl', 'You may reach'));
-      what.appendChild(el('span', null, modules.sort().map(function (name) {
-        return name + ' (' + state.permissions[name] + ')';
+      what.appendChild(el('span', 'lbl', 'On this console you may'));
+      what.appendChild(el('span', null, reachable.map(function (name) {
+        return (NODE_MODULE_LABEL[name] || name) + ' (' + state.permissions[name] + ')';
       }).join(', ')));
       panel.appendChild(what);
     }
@@ -2909,6 +3431,9 @@
     $('queues-refresh').addEventListener('click', refreshQueues);
 
     $('register-form').addEventListener('submit', register);
+    watchForDuplicates();
+
+    $('theme-toggle').addEventListener('click', cycleTheme);
     $('register-form').addEventListener('reset', function () {
       clearFieldErrors($('register-form'));
       show($('register-notice'), false);
@@ -2923,6 +3448,12 @@
     });
 
     $('find-form').addEventListener('submit', find);
+
+    /* CLEARING THE BOX IS A WAY BACK, not a dead end. The native search
+       control's clear button fires 'search' as well as 'input'. */
+    $('term').addEventListener('input', function () {
+      if (!this.value.trim()) { clear($('find-results')); renderRecent(); }
+    });
 
     $('visitType').addEventListener('change', routeHint);
     $('skipTriage').addEventListener('change', routeHint);
@@ -2963,6 +3494,11 @@
   }
 
   function boot() {
+    /* BEFORE wire() AND BEFORE ANYTHING IS DRAWN, so a console set to light on
+       a dark machine never flashes dark on the way in. */
+    applyTheme(currentTheme());
+    restoreWhere();
+
     wire();
 
     var saved = '';

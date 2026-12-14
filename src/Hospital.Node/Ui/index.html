@@ -34,7 +34,17 @@
   -->
   <form class="card signin-card" id="signin-form" autocomplete="on" novalidate>
     <div class="signin-mark" aria-hidden="true">+</div>
-    <h1>Hospital branch node</h1>
+
+    <!--
+      THE HOSPITAL AND THE BRANCH, NOT THE ARCHITECTURE. "Hospital branch node"
+      is what this program is to the people who build it; the person signing in
+      works at a named hospital, at one named branch, and seeing both is also
+      how they know they are at the right machine. Filled by the console from
+      the node's own settings once it has them; the fallback below is what
+      shows before the first reply and on a node that has never synced.
+    -->
+    <h1 id="signin-title">Hospital branch</h1>
+    <p class="signin-where" id="signin-where" hidden></p>
 
     <!--
       SAID BEFORE THEY TRY, not after it fails. Sign-in is the one thing on this
@@ -92,6 +102,19 @@
 
       <div class="topbar-end">
         <span class="whoami" id="whoami"></span>
+
+        <!--
+          THE SCHEME FOLLOWED prefers-color-scheme AND NOTHING ELSE, which is
+          the OPERATING SYSTEM's setting. On a shared reception machine that is
+          whatever the day shift left it on, and the night nurse could not
+          change it without an administrator. Three states, because "follow the
+          machine" has to stay reachable once somebody has overridden it.
+        -->
+        <button type="button" class="btn btn-quiet btn-small" id="theme-toggle"
+                aria-label="Colour scheme: following this machine">
+          <span id="theme-label" aria-hidden="true">Auto</span>
+        </button>
+
         <button type="button" class="btn btn-quiet" id="signout">Sign out</button>
       </div>
     </div>
@@ -131,12 +154,23 @@
     <section class="view" id="view-register" hidden>
       <div class="view-head"><h2>Register a patient</h2></div>
 
-      <form class="card form" id="register-form" novalidate>
-        <div class="field">
+      <form class="card form form-wide" id="register-form" novalidate>
+        <div class="field form-full">
           <label for="fullName">Full name</label>
           <input id="fullName" name="fullName" type="text" autocomplete="off" required>
           <p class="field-error" id="fullName-error" hidden></p>
         </div>
+
+        <!--
+          ALREADY-REGISTERED PATIENTS WITH THIS NAME, looked up as soon as the
+          name is typed. This branch holds 9 patients of whom 5 are "Grace Atim"
+          and 3 are "Amina Nakato", identical on name, sex, age AND phone,
+          because nothing ever asked. A list the clerk can click beats a 422:
+          the commonest cause of a second record is not knowing the first exists.
+          role=status, so it is announced rather than navigated to.
+        -->
+        <div class="dupes form-full" id="dupe-warning" role="status"
+             aria-live="polite" hidden></div>
 
         <div class="field">
           <label for="sex">Sex</label>
@@ -190,7 +224,7 @@
           <input id="nationalId" name="nationalId" type="text" autocomplete="off">
         </div>
 
-        <div class="two">
+        <div class="two form-full">
           <div class="field">
             <label for="nextOfKinName">Next of kin <span class="opt">optional</span></label>
             <input id="nextOfKinName" name="nextOfKinName" type="text" autocomplete="off">
@@ -201,12 +235,12 @@
           </div>
         </div>
 
-        <div class="field">
+        <div class="field form-full">
           <label for="notes">Notes <span class="opt">optional</span></label>
           <textarea id="notes" name="notes" rows="2"></textarea>
         </div>
 
-        <div class="actions">
+        <div class="actions form-full">
           <button type="submit" class="btn btn-primary" id="register-button">Register patient</button>
           <button type="reset" class="btn btn-quiet">Clear</button>
         </div>
@@ -228,6 +262,14 @@
         <button type="submit" class="btn btn-primary">Search</button>
       </form>
 
+      <!--
+        WHO WAS SEEN HERE JUST NOW. The commonest search on a reception desk is
+        for somebody registered twenty minutes ago who has come back from the
+        lab, and typing a name that five other patients share is the slowest
+        possible way to reach them. Replaced by results as soon as a search
+        runs; shown again when the box is cleared.
+      -->
+      <div id="find-recent"></div>
       <div id="find-results"></div>
     </section>
 

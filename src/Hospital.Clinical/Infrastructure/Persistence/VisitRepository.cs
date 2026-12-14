@@ -24,6 +24,8 @@ public sealed class VisitRepository
     /// </remarks>
     private const string Select = """
         SELECT v.*, p.full_name AS patient_name, p.patient_no AS patient_no,
+               p.sex AS patient_sex, p.age_years AS patient_age_years,
+               p.dob AS patient_dob,
                (SELECT t.triage_category FROM hms_vitals t
                  WHERE t.visit_id = v.id AND t.is_voided = 0
                  ORDER BY t.recorded_at DESC, t.rev DESC
@@ -382,6 +384,9 @@ public sealed class VisitRepository
             PatientId = row.Field<string>("patient_id") ?? "",
             PatientName = row.Field<string>("patient_name") ?? "",
             PatientNo = row.Field<string>("patient_no") ?? "",
+            PatientSex = row.Has("patient_sex") ? row.Field<string>("patient_sex") : null,
+            PatientAgeYears = row.Has("patient_age_years") ? row.Field<int?>("patient_age_years") : null,
+            PatientDob = row.Has("patient_dob") ? row.Field<string>("patient_dob") : null,
             Type = type,
             TypeLabel = VisitType.Label(type),
             Status = status,

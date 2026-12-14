@@ -111,10 +111,14 @@ public static class VocabularyTests
             await Task.CompletedTask;
         });
 
-        tests.Add("vocabulary", "the roles are the cloud's eight", async () =>
+        tests.Add("vocabulary", "the roles are the cloud's thirteen, in order", async () =>
         {
+            // SRS 3.1's eight, then the five the December 2026 departments
+            // brought. Appended rather than interleaved, because the ORDER is
+            // compared against the PHP file column by column.
             Assert.Equal(
-                "owner,admin,cashier,triage,nurse,doctor,lab,pharmacy",
+                "owner,admin,cashier,triage,nurse,doctor,lab,pharmacy,"
+                + "radiographer,midwife,theatre,bloodbank,records",
                 string.Join(",", Role.All));
 
             Assert.True(Role.IsAdministrative("owner"));

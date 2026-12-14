@@ -439,6 +439,41 @@ public sealed class SyncService : ISyncService
 
         var work = new UnitOfWork(_db, _clock, _settings.BranchId, deviceId: "sync");
 
+        // ── A TABLE THIS NODE HAS NEVER HEARD OF ────────────────────────────
+        //
+        // The loop below walks the CATALOGUE and picks the tables it knows out
+        // of the payload, so anything else was simply never looked at: not
+        // applied, not refused, not counted, not logged. And the pull cursor
+        // still advances to the page's `through` on success, so those rows are
+        // not merely unavailable here — they are behind the cursor for good, and
+        // teaching this node the table later will not bring them back without
+        // resetting it.
+        //
+        // That is a real state today, not a hypothetical. On 14 December 2026
+        // the cloud carried 101 synced tables to this node's 76: the whole of
+        // maternity, theatre, the blood bank, imaging, hms_diagnoses and mobile
+        // money were arriving and being dropped without a word.
+        //
+        // One rejection PER TABLE, not per row: a page can hold hundreds, and a
+        // hundred identical lines saying "this node has no hms_theatre_cases"
+        // buries the sync screen instead of explaining it. The count is in the
+        // sentence, which is the part an administrator needs.
+        foreach (var name in rows.Keys)
+        {
+            if (SyncCatalogue.IsSynced(name) || rows[name].Count == 0)
+            {
+                continue;
+            }
+
+            rejected.Add(new SyncRejection
+            {
+                Direction = fromCloud ? SyncRejection.Pull : SyncRejection.Push,
+                Table = name,
+                Reason = $"this node has no \"{name}\" table, so {rows[name].Count} row(s) were not applied; "
+                    + "the cloud has a table this release does not know about",
+            });
+        }
+
         await work.WriteAsync(userId: null, async stamp =>
         {
             foreach (var table in SyncCatalogue.All)
