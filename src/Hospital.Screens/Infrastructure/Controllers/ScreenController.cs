@@ -51,7 +51,7 @@ public sealed class ScreenController
         Identity? identity,
         CancellationToken cancellationToken) =>
         await Guarded(
-                () => _screens.FormAsync(body.Action, Caller.Of(identity), cancellationToken))
+                () => _screens.FormAsync(body.Action, body.Id, Caller.Of(identity), cancellationToken))
             .ConfigureAwait(false);
 
     public async Task<ActionResult> Write(
@@ -102,4 +102,11 @@ public sealed class ScreenController
 public sealed class FormRequest
 {
     public string Action { get; set; } = "";
+
+    /// <summary>
+    /// The record the form is being opened on, where the console is standing on
+    /// one. Optional: the same form is opened from a list, with no record behind
+    /// it, and then there is nothing to fill in.
+    /// </summary>
+    public string? Id { get; set; }
 }

@@ -260,6 +260,12 @@ public static class HospitalApi
                 {
                     body.Action = context.RouteValue("action") ?? body.Action;
 
+                    // THE RECORD IS A QUERY PARAMETER, NOT PART OF THE PATH. The
+                    // same action is opened both from a record and from a list,
+                    // and a second route would be a second place to forget the
+                    // permission check that sits behind this one.
+                    body.Id = Query(context, "id");
+
                     return body;
                 }),
             name: "screens.form");

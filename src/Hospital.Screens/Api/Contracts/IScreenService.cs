@@ -20,7 +20,16 @@ public interface IScreenService
     Task<DetailView> DetailAsync(DetailQuery query, Caller caller, CancellationToken cancellationToken = default);
 
     /// <summary>The form one action asks for, so the console can draw it.</summary>
-    Task<FormView> FormAsync(string action, Caller caller, CancellationToken cancellationToken = default);
+    /// <param name="id">
+    /// The record the form is being opened on, where there is one. An action
+    /// that CHANGES a row answers with that row's current values so the console
+    /// can fill the boxes in; anything else ignores it.
+    /// </param>
+    Task<FormView> FormAsync(
+        string action,
+        string? id,
+        Caller caller,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Carry out one action.</summary>
     Task<WriteResult> WriteAsync(WriteRequest request, Caller caller, CancellationToken cancellationToken = default);
@@ -41,12 +50,25 @@ public sealed class WriteRequest
 public sealed record WriteResult(string Id, string Message);
 
 /// <summary>A form, as declared by the cloud, ready to draw.</summary>
+/// <param name="Values">
+/// The row's values today, keyed by field name, for an action that changes an
+/// existing row. Null for everything else — an insert has nothing to show, and
+/// a transition or a void asks for what comes NEXT, not for what is there now.
+/// </param>
+/// <param name="KeepsBlank">
+/// True when leaving a box empty keeps the stored value rather than clearing
+/// it, which is what an update does. The console says so
+/// next to a filled-in form, because a person who clears a box and presses save
+/// is otherwise told the save worked and sees the old value come back.
+/// </param>
 public sealed record FormView(
     string Action,
     string Title,
     string? Submit,
     bool NeedsId,
-    IReadOnlyList<FormGroup> Groups);
+    IReadOnlyList<FormGroup> Groups,
+    IReadOnlyDictionary<string, object?>? Values = null,
+    bool KeepsBlank = false);
 
 /// <summary>One labelled block of inputs.</summary>
 public sealed record FormGroup(string? Label, IReadOnlyList<FormField> Fields);

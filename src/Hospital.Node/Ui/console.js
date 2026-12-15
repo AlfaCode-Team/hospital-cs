@@ -1353,7 +1353,12 @@
   function openForm(key, id, after) {
     formState = { key: key, id: id || '', after: after || null };
 
-    return api('GET', '/console/forms/' + encodeURIComponent(key))
+    /* THE RECORD GOES WITH THE REQUEST. An action that changes a row answers
+       with that row's values, and the boxes below are filled from them. */
+    var path = '/console/forms/' + encodeURIComponent(key)
+      + (formState.id ? '?id=' + encodeURIComponent(formState.id) : '');
+
+    return api('GET', path)
       .then(function (form) {
         renderForm(form);
         openDialog($('form-dialog'));
@@ -1375,12 +1380,28 @@
     show(sub, false);
 
     var body = clear($('form-body'));
+    var values = form.values || null;
+
+    /*
+     * WHAT A BOX LEFT EMPTY DOES, SAID WHERE IT IS READ.
+     *
+     * The writer changes only the columns it was sent, so emptying a filled box
+     * and pressing save reports success and brings the old value straight back.
+     * That is deliberate on an update — it is what lets a correction touch one
+     * field — but it is indefensible to leave unsaid once the boxes arrive
+     * already filled in.
+     */
+    if (values && form.keepsBlank) {
+      sub.textContent = 'Showing what is recorded now. Change what is wrong and leave the rest '
+        + 'alone — emptying a box keeps its current value rather than clearing it.';
+      show(sub, true);
+    }
 
     (form.groups || []).forEach(function (group) {
       if (group.label) { body.appendChild(el('h4', 'dialog-sub', group.label)); }
 
       (group.fields || []).forEach(function (field) {
-        body.appendChild(formField(field));
+        body.appendChild(formField(field, values));
       });
     });
 
@@ -1397,9 +1418,12 @@
    * which is the cloud's convention and not an obvious one, so it is read the
    * way the server reads it rather than guessed.
    */
-  function formField(field) {
+  function formField(field, values) {
     var wrap = el('div', 'field');
     var id = 'f-' + field.name;
+    var current = (values && Object.prototype.hasOwnProperty.call(values, field.name))
+      ? values[field.name]
+      : null;
 
     var label = el('label', null, field.label || field.name);
     label.setAttribute('for', id);
@@ -1443,6 +1467,24 @@
     input.id = id;
     input.name = field.name;
     if (field.required) { input.required = true; }
+
+    /*
+     * THE VALUE GOES ON LAST, after the control exists and its options are in
+     * it — a select ignores a value set before the matching option is there,
+     * and would silently fall back to "Choose…" with the real answer sitting
+     * one line above in the DOM.
+     *
+     * Booleans arrive from the database as 0 and 1 as often as true and false,
+     * and the string "0" is truthy in JavaScript, so a checkbox is read through
+     * an explicit comparison rather than a cast.
+     */
+    if (current !== null && current !== undefined) {
+      if (field.type === 'checkbox') {
+        input.checked = (current === true || current === 1 || current === '1' || current === 'true');
+      } else {
+        input.value = String(current);
+      }
+    }
 
     wrap.appendChild(input);
 

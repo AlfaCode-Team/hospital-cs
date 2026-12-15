@@ -688,6 +688,93 @@ public static class ScreenTests
                 declaration.Details.Count >= 45,
                 $"only {declaration.Details.Count} kinds of record open.");
         });
+
+        tests.Add("screens", "a correction opens on the record's current values", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            var written = await service.WriteAsync(
+                new WriteRequest
+                {
+                    Action = "medicine.add",
+                    Values = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["name"] = "Amoxicillin",
+                        ["composition"] = "Amoxicillin trihydrate",
+                        ["unit"] = "capsule",
+                        ["sell_price"] = 1200,
+                    },
+                },
+                As(Role.Admin));
+
+            var form = await service.FormAsync("medicine.update", written.Id, As(Role.Admin));
+
+            // THE COMPLAINT THIS TEST EXISTS FOR. The form's first group is
+            // headed "Which medicine"; opening it empty while standing on that
+            // medicine reads as a question rather than as a correction, and
+            // every box left alone is a column the writer leaves alone.
+            Assert.True(form.Values is not null, "the correction form came back with no values.");
+            Assert.Equal("Amoxicillin", Convert.ToString(form.Values!["name"]) ?? "");
+            Assert.Equal(
+                "Amoxicillin trihydrate",
+                Convert.ToString(form.Values["composition"]) ?? "");
+
+            // A COLUMN THAT IS NULL IS LEFT OUT, not sent as null: an empty box
+            // and a box holding the word "null" are different things to look at.
+            Assert.False(
+                form.Values.ContainsKey("strength"),
+                "a column with no value was sent anyway.");
+
+            // The console only says "emptying a box keeps its value" where that
+            // is true, and it is true exactly when the boxes arrive filled.
+            Assert.True(form.KeepsBlank, "a filled-in form did not say that a blank box keeps its value.");
+        });
+
+        tests.Add("screens", "a form opens empty where there is nothing to fill it from", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            // FROM A LIST, WITH NO RECORD BEHIND IT.
+            var listed = await service.FormAsync("medicine.update", null, As(Role.Admin));
+
+            Assert.True(listed.Values is null, "a form opened on no record still came back with values.");
+            Assert.False(listed.KeepsBlank, "a form with nothing in it claimed a blank box keeps a value.");
+
+            var written = await service.WriteAsync(
+                new WriteRequest
+                {
+                    Action = "medicine.add",
+                    Values = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["name"] = "Paracetamol",
+                        ["unit"] = "tablet",
+                        ["sell_price"] = 500,
+                    },
+                },
+                As(Role.Admin));
+
+            // AN INSERT NEVER PREFILLS, even standing on a record. "Add a
+            // medicine" opened from one medicine's page is still a new medicine,
+            // and filling it with the one being looked at would make a duplicate
+            // the easiest thing on the screen to create.
+            var insert = await service.FormAsync("medicine.add", written.Id, As(Role.Admin));
+
+            Assert.True(insert.Values is null, "an insert form was filled in from a record.");
+
+            // ANOTHER BRANCH'S ID SHOWS NOTHING. The read carries the same branch
+            // in its WHERE clause as the write, so a pasted id cannot put a
+            // sibling branch's row on this screen.
+            var elsewhere = await service.FormAsync(
+                "medicine.update",
+                "11111111-1111-4111-8111-111111111111",
+                As(Role.Admin));
+
+            Assert.True(elsewhere.Values is null, "an id this branch does not own came back with values.");
+        });
     }
 
     private static readonly Caller Owner = As(Role.Owner);
