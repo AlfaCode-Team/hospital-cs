@@ -236,6 +236,7 @@ public sealed class ScreenService : IScreenService
 
     public async Task<FormView> FormAsync(
         string action,
+        string? id,
         Caller caller,
         CancellationToken cancellationToken = default)
     {
@@ -260,12 +261,110 @@ public sealed class ScreenService : IScreenService
             }
         }
 
+        // THE BOXES ARE FILLED IN FOR A CORRECTION, AND ONLY FOR A CORRECTION.
+        //
+        // "Correct a medicine" opening empty is not a blank slate, it is a form
+        // that reads as though it were asking which medicine — its first group
+        // is literally headed "Which medicine" — while the person is already
+        // standing on that medicine's page. Worse, every box left alone is a
+        // box the writer leaves alone, so the correction they actually made
+        // saved and the rest silently did not change.
+        //
+        // An INSERT has nothing to show. A TRANSITION and a VOID ask for what
+        // happens NEXT - the new status, the reason - and filling those with the
+        // row's current state would be a prompt to repeat it. So: updates only.
+        IReadOnlyDictionary<string, object?>? values = null;
+        var keepsBlank = false;
+
+        if (!string.IsNullOrWhiteSpace(id)
+            && _planner.Plans.TryGetValue(spec.Key, out var plan)
+            && plan.Op == WriteOp.Update)
+        {
+            keepsBlank = true;
+            values = await CurrentAsync(plan, id!, cancellationToken).ConfigureAwait(false);
+        }
+
         return new FormView(
             spec.Key,
             spec.Title,
             spec.Submit,
             spec.Args.Count > 0,
-            groups);
+            groups,
+            values,
+            keepsBlank);
+    }
+
+    /// <summary>
+    /// The row an update is about to change, as it stands.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THE SAME WHERE CLAUSE THE WRITE USES, branch included. Reading without it
+    /// would show a clerk a sibling branch's row whenever an id was pasted, and
+    /// the update that followed would quietly match nothing — a save that
+    /// reports success and changes a row the clerk never saw, or none at all.
+    /// </para>
+    /// <para>
+    /// The columns are <see cref="WritePlan.Fields"/> and nothing else: every one
+    /// of them was looked up in the live schema when this node started, which is
+    /// what makes it safe to put them in the SELECT list, and they are exactly
+    /// the columns this action is allowed to write. A form cannot learn a column
+    /// its own action could not have changed.
+    /// </para>
+    /// <para>
+    /// A MISSING ROW IS NOT AN ERROR HERE. The console draws the form either way
+    /// and the write itself refuses an id that is not there, with a message that
+    /// says so. Throwing would turn "this record was voided while the list was
+    /// open" into a dead button with no explanation.
+    /// </para>
+    /// </remarks>
+    private async Task<IReadOnlyDictionary<string, object?>?> CurrentAsync(
+        WritePlan plan,
+        string id,
+        CancellationToken cancellationToken)
+    {
+        if (plan.Fields.Count == 0)
+        {
+            return null;
+        }
+
+        var sql = "SELECT " + string.Join(", ", plan.Fields.Select(c => '"' + c + '"'))
+            + " FROM \"" + plan.Table + "\" WHERE id = :id AND branch_id = :branch";
+
+        var row = await _db.QueryOneAsync(
+                sql,
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["id"] = id,
+                    ["branch"] = _branchId,
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        // NULL COLUMNS ARE LEFT OUT RATHER THAN SENT AS NULL. The console fills a
+        // box from what is here and leaves the rest empty, and an empty box and a
+        // box holding "null" are very different things to look at.
+        var current = new Dictionary<string, object?>(StringComparer.Ordinal);
+
+        foreach (var column in plan.Fields)
+        {
+            // The indexer answers null for a column that is absent AND for one
+            // holding SQL NULL, which is the one place those two mean the same
+            // thing: either way there is nothing to put in the box.
+            var value = row[column];
+
+            if (value is not null)
+            {
+                current[column] = value;
+            }
+        }
+
+        return current;
     }
 
     public async Task<WriteResult> WriteAsync(

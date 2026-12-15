@@ -1,0 +1,163 @@
+name: autorelease
+
+# WHAT MAKES A VERSION, AND WHAT DOES NOT.
+#
+# Every push to main is examined. The commits since the last release decide
+# whether there is a release to make and how big a step it is:
+#
+#   a commit with `!` after its type, or BREAKING CHANGE in its body  → major
+#   feat:                                                            → minor
+#   fix: or perf:                                                    → patch
+#   anything else - docs, ci, chore, test, refactor, style           → nothing
+#
+# That last line is the point. A repository that releases on every merge
+# produces versions nobody can tell apart, and a changelog of "docs: fix a
+# typo" entries; one that releases only when a human remembers releases late.
+# This releases exactly when something a user could notice has changed.
+#
+# NO TAG IS PUSHED. A tag pushed with this run's own GITHUB_TOKEN would not
+# start the release workflow - "events triggered by the GITHUB_TOKEN will not
+# create a new workflow run" - so release.yml is CALLED instead, and the
+# release action creates the tag itself. The alternative is a second personal
+# access token, and this repository already keeps one credential more than it
+# would like.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# ONE AT A TIME, AND DO NOT CANCEL. Two releases racing would both read the
+# same "last tag" and both try to publish the same number. Cancelling a release
+# half way through is worse: the tag exists and the artefacts do not.
+concurrency:
+  group: autorelease
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.v.outputs.release }}
+      version: ${{ steps.v.outputs.version }}
+      reason: ${{ steps.v.outputs.reason }}
+    steps:
+      # THE WHOLE HISTORY AND EVERY TAG. The default shallow checkout has no
+      # tags at all, so the last release would read as "none" on every run and
+      # this would try to publish the first version for ever.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          LAST="$(git tag -l 'v*' --sort=-v:refname | head -1)"
+
+          if [ -z "$LAST" ]; then
+            # THE FIRST RELEASE IS NOT COMPUTED, IT IS DECLARED. There is no
+            # previous tag to measure a step from, and the number the project
+            # already calls itself is in Directory.Build.props and CHANGELOG.md.
+            V="$(grep -oE '<Version>[^<]+</Version>' Directory.Build.props \
+                 | head -1 | sed -E 's/<\/?Version>//g')"
+            V="${V:-0.1.0}"
+            echo "release=true"            >> "$GITHUB_OUTPUT"
+            echo "version=$V"              >> "$GITHUB_OUTPUT"
+            echo "reason=first release"    >> "$GITHUB_OUTPUT"
+            echo "No tag yet. First release is $V, as declared in Directory.Build.props."
+            exit 0
+          fi
+
+          # ALREADY RELEASED? A re-run of this workflow, or a push that only
+          # moved a tag, must not publish the same commit twice.
+          if git describe --exact-match --tags HEAD >/dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "reason=this commit is already tagged $(git describe --exact-match --tags HEAD)" >> "$GITHUB_OUTPUT"
+            echo "HEAD is already $LAST. Nothing to do."
+            exit 0
+          fi
+
+          if ! [[ "${LAST#v}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::the last tag '$LAST' is not vMAJOR.MINOR.PATCH, so the next one cannot be worked out."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"; MINOR="${BASH_REMATCH[2]}"; PATCH="${BASH_REMATCH[3]}"
+
+          # SUBJECTS AND BODIES BOTH. The `!` marker is in the subject and
+          # BREAKING CHANGE is conventionally in the body (or a footer).
+          SUBJECTS="$(git log "$LAST..HEAD" --no-merges --format='%s')"
+          FULL="$(git log "$LAST..HEAD" --no-merges --format='%s%n%b')"
+
+          STEP=none
+          if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$SUBJECTS" \
+             || grep -qE '(^|[[:space:]])BREAKING[ -]CHANGE' <<<"$FULL"; then
+            STEP=major
+          elif grep -qE '^feat(\([^)]*\))?:' <<<"$SUBJECTS"; then
+            STEP=minor
+          elif grep -qE '^(fix|perf)(\([^)]*\))?:' <<<"$SUBJECTS"; then
+            STEP=patch
+          fi
+
+          COUNT="$(git rev-list --count "$LAST..HEAD")"
+
+          if [ "$STEP" = none ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "reason=$COUNT commit(s) since $LAST, none of them a feat, fix or perf" >> "$GITHUB_OUTPUT"
+            echo "Nothing user-visible since $LAST:"
+            echo "$SUBJECTS" | sed 's/^/  /'
+            exit 0
+          fi
+
+          case "$STEP" in
+            major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+            minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+            patch) PATCH=$((PATCH + 1)) ;;
+          esac
+
+          # THE SAME CEILING THE RELEASE ASSERTS, checked here so an impossible
+          # number is reported as a decision rather than as a failed release.
+          if [ "$MAJOR" -gt 255 ] || [ "$MINOR" -gt 255 ] || [ "$PATCH" -gt 65535 ]; then
+            echo "::error::$MAJOR.$MINOR.$PATCH cannot be an MSI version. Windows Installer allows at most 255.255.65535."
+            exit 1
+          fi
+
+          echo "release=true"                              >> "$GITHUB_OUTPUT"
+          echo "version=$MAJOR.$MINOR.$PATCH"              >> "$GITHUB_OUTPUT"
+          echo "reason=$STEP step, $COUNT commit(s) since $LAST" >> "$GITHUB_OUTPUT"
+
+          echo "$LAST → v$MAJOR.$MINOR.$PATCH ($STEP), from $COUNT commit(s):"
+          echo "$SUBJECTS" | sed 's/^/  /'
+
+      - name: Say what was decided
+        shell: bash
+        run: |
+          {
+            echo "### Autorelease"
+            echo
+            if [ "${{ steps.v.outputs.release }}" = "true" ]; then
+              echo "Releasing **v${{ steps.v.outputs.version }}** — ${{ steps.v.outputs.reason }}."
+            else
+              echo "No release: ${{ steps.v.outputs.reason }}."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # THE REAL RELEASE, UNCHANGED. It builds every target, runs the suite on
+  # every operating system and publishes the checksums; calling it means an
+  # automatic release and a hand-cut one are the same pipeline, not two that
+  # drift. secrets: inherit is not optional — the restore cannot reach the
+  # organisation's package feed without PACKAGES_READ_TOKEN.
+  publish:
+    needs: decide
+    if: needs.decide.outputs.release == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.decide.outputs.version }}
+    secrets: inherit
+    permissions:
+      contents: write
+      packages: read
