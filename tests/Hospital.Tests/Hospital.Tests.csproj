@@ -25,6 +25,7 @@
     <!-- The host, for the console it serves: ConsoleTests reads the embedded
          assets and the compiled route table. Hospital.Node already declares
          InternalsVisibleTo for this assembly. -->
+    <ProjectReference Include="../../src/Hospital.Screens/Hospital.Screens.csproj" />
     <ProjectReference Include="../../src/Hospital.Node/Hospital.Node.csproj" />
   </ItemGroup>
 

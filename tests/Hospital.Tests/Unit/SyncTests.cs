@@ -386,7 +386,13 @@ public static class SyncTests
                 all.ToList().IndexOf("hms_medicines") < all.ToList().IndexOf("hms_patients"),
                 "Shared setup data comes before anything transactional.");
 
-            Assert.Equal(76, all.Count);
+            // A TRIPWIRE, NOT A TRUTH. The real requirement is that this list
+            // equals the cloud's, and nothing here can check that — the number
+            // is here so that regenerating the catalogue is a deliberate act
+            // with a test to update, rather than a silent change to what
+            // crosses the wire. It went 76 -> 106 on 2026-12-15 when the seven
+            // December department modules were taken on.
+            Assert.Equal(106, all.Count);
         });
     }
 

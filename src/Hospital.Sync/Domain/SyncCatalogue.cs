@@ -81,6 +81,13 @@ public static class SyncCatalogue
         "hms_packages",
         "hms_package_items",
         "hms_assets",
+        "hms_icd10_codes",
+        "hms_imaging_modalities",
+        "hms_theatres",
+        "hms_blood_donors",
+        "hms_blood_component_prices",
+        "hms_dhis2_datasets",
+        "hms_dhis2_elements",
     ];
 
     /// <summary>
@@ -149,6 +156,29 @@ public static class SyncCatalogue
         "hms_notifications",
         "hms_print_log",
         "hms_audit_log",
+        "hms_diagnoses",
+        "hms_imaging_orders",
+        "hms_imaging_reports",
+        "hms_pregnancies",
+        "hms_anc_visits",
+        "hms_deliveries",
+        "hms_births",
+        "hms_postnatal_visits",
+        "hms_theatre_cases",
+        "hms_theatre_consents",
+        "hms_theatre_checklists",
+        "hms_theatre_counts",
+        "hms_operation_notes",
+        "hms_operation_note_amendments",
+        "hms_blood_donations",
+        "hms_blood_units",
+        "hms_blood_requests",
+        "hms_crossmatches",
+        "hms_transfusions",
+        "hms_transfusion_reactions",
+        "hms_momo_transactions",
+        "hms_dhis2_reports",
+        "hms_dhis2_report_values",
     ];
 
     /// <summary>

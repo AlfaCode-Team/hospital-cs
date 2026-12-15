@@ -6,6 +6,7 @@
         Hospital.Sync    the sync domain, the cloud gateway  (module: sync.offline)
           Hospital.Access sign-in, which always goes to the cloud (module: hospital.access)
         Hospital.Clinical patients, visits, queues           (module: hospital.operations)
+        Hospital.Screens  every console screen, declaration-driven (module: hospital.screens)
           Hospital.Node  the host: kernel composition + the local HTTP API
       Hospital.Tests     a console harness, over a real SQLite file
   -->
@@ -14,6 +15,7 @@
     <Project Path="src/Hospital.Sync/Hospital.Sync.csproj" />
     <Project Path="src/Hospital.Access/Hospital.Access.csproj" />
     <Project Path="src/Hospital.Clinical/Hospital.Clinical.csproj" />
+    <Project Path="src/Hospital.Screens/Hospital.Screens.csproj" />
     <Project Path="src/Hospital.Node/Hospital.Node.csproj" />
   </Folder>
   <Folder Name="/tests/">

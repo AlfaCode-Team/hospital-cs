@@ -800,6 +800,20 @@
 
     applyPermissions();
 
+    /*
+     * THE TREE IS FETCHED, NOT BUILT HERE, and that is the point of it.
+     *
+     * The node decides which of the eighty-eight screens this person's roles
+     * open, checking the same module-and-level pair the cloud declares. Building
+     * it in the browser from `state.permissions` would put the rule in two
+     * places, and the browser's copy is the one an inspector can edit.
+     */
+    loadNav();
+
+    /* On a wide screen the tree is simply part of the window. On a narrow one it
+       starts closed, behind its handle. */
+    sideOpen(false);
+
     $('branch-code').textContent = (user && user.branchCode) || '··';
     rememberWhere(login);
     $('whoami').textContent = (user && (user.fullName || user.username)) || '';
@@ -912,6 +926,9 @@
     try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
     forgetPatients();
 
+    clear($('side-tree'));
+    sideOpen(false);
+
     show($('app'), false);
     show($('signin'), true);
 
@@ -944,6 +961,565 @@
     signedOut('');
   }
 
+
+  /* ── Every other screen the hospital has ──────────────────────────────────
+   *
+   * NOTHING BELOW KNOWS WHAT A WARD IS. The node serves a declaration — which
+   * sections exist, which screens this person's roles may open, which columns a
+   * list has, which fields a form asks for — and this draws it. Eighty-eight
+   * screens and two hundred and forty-nine actions, and the hospital's own words
+   * for all of them come down the wire.
+   *
+   * THAT IS NOT CLEVERNESS, IT IS THE ONLY SAFE SHAPE. Hand-writing eighty-eight
+   * views against a cloud that keeps changing means eighty-eight places to drift
+   * out of step with it, and the drift is silent: a column renamed in the cloud
+   * shows here as a blank cell, not an error. A generic renderer is either right
+   * about all of them or visibly wrong about one.
+   */
+
+  /* The screen currently open, and where in it. Reset whenever the screen
+     changes, because a page number from a list of eight hundred nominations
+     carried onto a list of four wards is an empty page nobody asked for. */
+  var screenState = { id: '', label: '', page: 1, size: 50, q: '', voided: false, kind: 'list' };
+  var recordState = { screen: '', id: '' };
+  var formState = { key: '', id: '', after: null };
+
+  function loadNav() {
+    return api('GET', '/console/nav').then(function (nav) {
+      renderNav(nav && nav.sections ? nav.sections : []);
+    }).catch(function (error) {
+      /* NOT A TOAST. The tree failing is not an event, it is a console with no
+         way to most of itself, and it has to say so where the tree would be. */
+      var tree = clear($('side-tree'));
+      notice(tree.appendChild(el('div', 'notice')), 'bad', error.message, error.requestId);
+    });
+  }
+
+  function renderNav(sections) {
+    var tree = clear($('side-tree'));
+
+    if (!sections.length) {
+      tree.appendChild(el('p', 'empty', 'Your roles do not open any of these screens.'));
+      return;
+    }
+
+    sections.forEach(function (section) {
+      var group = el('details', 'side-group');
+      var summary = el('summary', null, section.label || section.id);
+      group.appendChild(summary);
+
+      (section.items || []).forEach(function (item) {
+        var link = el('button', 'side-link', item.label || item.id);
+        link.type = 'button';
+        link.setAttribute('data-screen', item.id);
+        if (item.about) { link.title = item.about; }
+
+        /* READ-ONLY IS SAID, NOT IMPLIED. A role that can open the pharmacy but
+           not dispense from it should learn that from the tree rather than from
+           a form with no Save button. */
+        if (item.mayWrite === false) {
+          link.appendChild(el('span', 'ro', 'read only'));
+        }
+
+        group.appendChild(link);
+      });
+
+      tree.appendChild(group);
+    });
+  }
+
+  function sideOpen(open) {
+    var side = $('side');
+    var narrow = window.matchMedia('(max-width: 859px)').matches;
+
+    show(side, open || !narrow);
+    $('side-open').setAttribute('aria-expanded', open ? 'true' : 'false');
+
+    show($('side-scrim'), open && narrow);
+  }
+
+  /* ── A list screen ─────────────────────────────────────────────────────── */
+
+  function openScreen(id, label) {
+    if (screenState.id !== id) {
+      screenState = { id: id, label: label || '', page: 1, size: 50, q: '', voided: false, kind: 'list' };
+      $('screen-q').value = '';
+      $('screen-voided').checked = false;
+    }
+
+    goTo('screen');
+    sideOpen(false);
+    markOpenScreen(id);
+
+    return refreshScreen();
+  }
+
+  function markOpenScreen(id) {
+    document.querySelectorAll('#side-tree .side-link').forEach(function (link) {
+      var on = link.getAttribute('data-screen') === id;
+      if (on) {
+        link.setAttribute('aria-current', 'page');
+
+        /* OPEN THE GROUP THE SCREEN IS IN. Arriving by any route other than a
+           click — a reload, a crumb, a back — would otherwise leave the current
+           screen marked inside a collapsed section nobody can see. */
+        var group = link.closest('.side-group');
+        if (group) { group.open = true; }
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+  }
+
+  function refreshScreen() {
+    var id = screenState.id;
+    if (!id) { return Promise.resolve(); }
+
+    var query = '?page=' + screenState.page + '&size=' + screenState.size;
+    if (screenState.q) { query += '&q=' + encodeURIComponent(screenState.q); }
+    if (screenState.voided) { query += '&voided=true'; }
+
+    var body = clear($('screen-body'));
+    body.appendChild(el('p', 'empty', 'Loading…'));
+
+    return api('GET', '/console/screens/' + encodeURIComponent(id) + query)
+      .then(function (view) {
+        if (screenState.id !== id) { return; }
+        renderScreen(view);
+      })
+      .catch(function (error) {
+        if (screenState.id !== id) { return; }
+        var slot = clear($('screen-body'));
+        notice(slot.appendChild(el('div', 'notice')), 'bad', error.message, error.requestId);
+        show($('screen-pager'), false);
+      });
+  }
+
+  function renderScreen(view) {
+    screenState.label = view.label || screenState.id;
+    $('screen-title').textContent = screenState.label;
+
+    var about = $('screen-about');
+    about.textContent = view.about || '';
+    show(about, !!view.about);
+
+    renderOffers($('screen-actions'), view.actions, null, refreshScreen);
+
+    var body = clear($('screen-body'));
+    var rows = view.rows || [];
+
+    if (!rows.length) {
+      body.appendChild(el('p', 'empty', view.empty || 'Nothing here yet.'));
+      show($('screen-pager'), false);
+    } else {
+      body.appendChild(grid(rows, view.screen, screenState.kind !== 'facts', view.columns));
+      renderPager(view);
+    }
+
+    /* A COLUMN THE CLOUD SHOWS AND THIS NODE CANNOT. Said plainly, under the
+       list, because a clerk comparing this screen with the cloud's needs to
+       know the difference is the node's and not the record's. */
+    var omitted = $('screen-omitted');
+    if (view.omitted && view.omitted.length) {
+      omitted.textContent = 'Not shown on this node: ' + view.omitted.join(', ') + '.';
+      show(omitted, true);
+    } else {
+      show(omitted, false);
+    }
+  }
+
+  /*
+   * A LIST, AS A REAL TABLE.
+   *
+   * The columns are whatever the row has, in the order the server sent them,
+   * with `id` kept out of sight — it is how a row is opened, not something to
+   * read. Every value goes in through textContent: these rows come from the
+   * cloud and from other branches, so they are somebody else's typing twice
+   * over.
+   */
+  function grid(rows, screen, openable, declared) {
+    /*
+     * THE COLUMNS THE CLOUD PUTS ON A ROW, IN ITS ORDER.
+     *
+     * Every column the table has was thirty-two of them on the patients list,
+     * with `branch_id`, `rev` and `device_id` among them and a full name
+     * squeezed to two letters a line. Those are sync bookkeeping, and nobody at
+     * a desk has ever needed to read a revision number. The cloud already says
+     * what belongs on a row — a pill, a title, some meta — and the server sends
+     * that list down.
+     *
+     * A screen it has not said anything about still shows everything: too much
+     * is recoverable, nothing is not. `is_voided` is always kept out, because it
+     * is read to STYLE the row rather than to be one of its cells.
+     */
+    var columns = [];
+
+    if (declared && declared.length) {
+      declared.forEach(function (key) {
+        if (key !== 'id' && key !== 'is_voided') { columns.push(key); }
+      });
+    }
+
+    if (!columns.length) {
+      rows.forEach(function (row) {
+        Object.keys(row).forEach(function (key) {
+          if (key !== 'id' && key !== 'is_voided' && columns.indexOf(key) < 0) { columns.push(key); }
+        });
+      });
+    }
+
+    var wrap = el('div', 'grid-wrap');
+    var table = el('table', 'grid');
+    var head = el('tr');
+
+    columns.forEach(function (column) { head.appendChild(el('th', null, heading(column))); });
+    table.appendChild(el('thead')).appendChild(head);
+
+    var tbody = el('tbody');
+
+    rows.forEach(function (row) {
+      var tr = el('tr');
+
+      if (row.is_voided) { tr.className = 'is-voided'; }
+
+      columns.forEach(function (column) {
+        var cell = el('td', typeof row[column] === 'number' ? 'num' : null, cellText(row[column]));
+        tr.appendChild(cell);
+      });
+
+      if (openable && row.id) {
+        tr.setAttribute('tabindex', '0');
+        tr.setAttribute('role', 'button');
+        tr.addEventListener('click', function () { openRecord(screen, row.id); });
+        tr.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openRecord(screen, row.id);
+          }
+        });
+      }
+
+      tbody.appendChild(tr);
+    });
+
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+
+    return wrap;
+  }
+
+  /* `patient_name` reads as a column of a database; "Patient name" reads as a
+     column of a list. The server sends the former because it is the column. */
+  function heading(column) {
+    var words = String(column).replace(/_/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  function cellText(value) {
+    if (value === null || value === undefined) { return '—'; }
+    if (value === true) { return 'Yes'; }
+    if (value === false) { return 'No'; }
+    if (typeof value === 'object') { return JSON.stringify(value); }
+    return String(value);
+  }
+
+  function renderPager(view) {
+    var total = view.total || 0;
+    var size = view.size || screenState.size;
+    var page = view.page || 1;
+    var from = total ? ((page - 1) * size) + 1 : 0;
+    var to = Math.min(page * size, total);
+
+    $('screen-count').textContent = from + '–' + to + ' of ' + total;
+    $('screen-prev').disabled = page <= 1;
+    $('screen-next').disabled = to >= total;
+
+    show($('screen-pager'), total > size || page > 1);
+  }
+
+  /* ── One record ────────────────────────────────────────────────────────── */
+
+  function openRecord(screen, id) {
+    recordState = { screen: screen, id: id };
+    goTo('record');
+
+    return refreshRecord();
+  }
+
+  function refreshRecord() {
+    var screen = recordState.screen;
+    var id = recordState.id;
+    if (!screen || !id) { return Promise.resolve(); }
+
+    var body = clear($('record-body'));
+    body.appendChild(el('p', 'empty', 'Loading…'));
+
+    return api('GET', '/console/screens/' + encodeURIComponent(screen) + '/' + encodeURIComponent(id))
+      .then(function (view) {
+        if (recordState.id !== id) { return; }
+        renderRecord(view);
+      })
+      .catch(function (error) {
+        if (recordState.id !== id) { return; }
+        var slot = clear($('record-body'));
+        notice(slot.appendChild(el('div', 'notice')), 'bad', error.message, error.requestId);
+      });
+  }
+
+  function renderRecord(view) {
+    $('record-title').textContent = view.title || 'Record';
+
+    var crumb = clear($('record-crumb'));
+    var back = el('button', 'btn-link', screenState.label || 'the list');
+    back.type = 'button';
+    back.addEventListener('click', function () { goTo('screen'); });
+    crumb.appendChild(back);
+    crumb.appendChild(el('span', null, '›'));
+    crumb.appendChild(el('span', null, view.title || 'Record'));
+
+    renderOffers($('record-actions'), view.actions, view.record && view.record.id, refreshRecord);
+
+    var body = clear($('record-body'));
+
+    /* THE HEAD IS THE FIELDS THE CLOUD PUTS AT THE TOP of this record type, in
+       its order. Everything else about the row follows underneath, because a
+       branch desk asking "what is this record" wants all of it. */
+    var record = view.record || {};
+    var head = (view.head && view.head.length) ? view.head : Object.keys(record);
+    var card = el('div', 'card');
+    var facts = el('dl', 'facts');
+
+    head.forEach(function (column) {
+      if (column === 'id') { return; }
+      var fact = el('div', 'fact');
+      fact.appendChild(el('dt', null, heading(column)));
+      fact.appendChild(el('dd', null, cellText(record[column])));
+      facts.appendChild(fact);
+    });
+
+    card.appendChild(facts);
+    body.appendChild(card);
+
+    (view.panels || []).forEach(function (panel) {
+      var block = el('div', 'card panel');
+      block.appendChild(el('h3', null, panel.label || panel.id));
+
+      if (panel.rows && panel.rows.length) {
+        block.appendChild(grid(panel.rows, panel.id, false, panel.columns));
+      } else {
+        block.appendChild(el('p', 'empty', panel.empty || 'Nothing here.'));
+      }
+
+      body.appendChild(block);
+    });
+  }
+
+  /* ── The actions a screen or a record offers ───────────────────────────── */
+
+  function renderOffers(host, offers, id, after) {
+    var box = clear(host);
+
+    (offers || []).forEach(function (offer) {
+      var button = el('button', 'btn' + (offer.supported ? '' : ' btn-quiet'), offer.title);
+      button.type = 'button';
+
+      /*
+       * AN UNSUPPORTED ACTION IS SHOWN AND DISABLED, WITH THE REASON.
+       *
+       * Hiding it would leave a clerk hunting for a button the cloud console
+       * has; a silent disabled button is worse again. Sixteen of these enter
+       * line items as a grid and five import a file — work this node genuinely
+       * cannot do on its own — and the sentence says so and says where it can
+       * be done instead.
+       */
+      if (!offer.supported) {
+        button.disabled = true;
+        button.title = offer.unsupported || 'Not available on this node.';
+        box.appendChild(button);
+        return;
+      }
+
+      if (!id && offer.method !== 'POST') { button.disabled = true; }
+
+      button.addEventListener('click', function () { openForm(offer.key, id, after); });
+      box.appendChild(button);
+    });
+
+    show(host, (offers || []).length > 0);
+  }
+
+  /* ── A declared form ───────────────────────────────────────────────────── */
+
+  function openForm(key, id, after) {
+    formState = { key: key, id: id || '', after: after || null };
+
+    return api('GET', '/console/forms/' + encodeURIComponent(key))
+      .then(function (form) {
+        renderForm(form);
+        openDialog($('form-dialog'));
+
+        var first = $('form-body').querySelector('input, select, textarea');
+        if (first) { first.focus(); }
+      })
+      .catch(function (error) {
+        toast('bad', error.message, error.requestId);
+      });
+  }
+
+  function renderForm(form) {
+    $('form-title').textContent = form.title || 'Form';
+    $('form-submit').textContent = form.submit || 'Save';
+    show($('form-notice'), false);
+
+    var sub = $('form-sub');
+    show(sub, false);
+
+    var body = clear($('form-body'));
+
+    (form.groups || []).forEach(function (group) {
+      if (group.label) { body.appendChild(el('h4', 'dialog-sub', group.label)); }
+
+      (group.fields || []).forEach(function (field) {
+        body.appendChild(formField(field));
+      });
+    });
+
+    if (!body.firstChild) {
+      body.appendChild(el('p', null, 'This asks for nothing — press ' + (form.submit || 'Save') + ' to do it.'));
+    }
+  }
+
+  /*
+   * ONE FIELD, FROM THE CLOUD'S OWN DECLARATION.
+   *
+   * The type decides the control, `required` decides the asterisk AND the
+   * browser's own check, `max` is a length on text and a value on a number —
+   * which is the cloud's convention and not an obvious one, so it is read the
+   * way the server reads it rather than guessed.
+   */
+  function formField(field) {
+    var wrap = el('div', 'field');
+    var id = 'f-' + field.name;
+
+    var label = el('label', null, field.label || field.name);
+    label.setAttribute('for', id);
+    if (!field.required) { label.appendChild(el('span', 'opt', ' (optional)')); }
+    wrap.appendChild(label);
+
+    var input;
+
+    if (field.type === 'select') {
+      input = el('select');
+      input.appendChild(el('option', null, field.required ? 'Choose…' : '—'))
+        .value = '';
+
+      Object.keys(field.options || {}).forEach(function (value) {
+        var option = el('option', null, field.options[value]);
+        option.value = value;
+        input.appendChild(option);
+      });
+    } else if (field.type === 'textarea') {
+      input = el('textarea');
+      input.rows = 3;
+      if (field.max) { input.maxLength = field.max; }
+    } else if (field.type === 'checkbox') {
+      input = el('input');
+      input.type = 'checkbox';
+      wrap.className = 'field-check';
+    } else {
+      input = el('input');
+      input.type = inputType(field.type);
+      input.autocomplete = 'off';
+
+      if (field.type === 'number' || field.type === 'decimal') {
+        if (field.min !== null && field.min !== undefined) { input.min = field.min; }
+        if (field.max !== null && field.max !== undefined) { input.max = field.max; }
+        if (field.type === 'decimal') { input.step = 'any'; }
+      } else if (field.max) {
+        input.maxLength = field.max;
+      }
+    }
+
+    input.id = id;
+    input.name = field.name;
+    if (field.required) { input.required = true; }
+
+    wrap.appendChild(input);
+
+    if (field.help) { wrap.appendChild(el('p', 'hint', field.help)); }
+
+    /* THE SLOT applyFieldErrors() LOOKS FOR, named after the field the way the
+       server names it in a 422 — `weight` → `weight-error`. */
+    var error = el('p', 'field-error');
+    error.id = field.name + '-error';
+    error.hidden = true;
+    wrap.appendChild(error);
+
+    return wrap;
+  }
+
+  function inputType(type) {
+    if (type === 'number' || type === 'decimal') { return 'number'; }
+    if (type === 'date') { return 'date'; }
+    if (type === 'datetime') { return 'datetime-local'; }
+    if (type === 'tel') { return 'tel'; }
+    if (type === 'email') { return 'email'; }
+    if (type === 'password') { return 'password'; }
+    return 'text';
+  }
+
+  function submitForm(event) {
+    event.preventDefault();
+
+    var form = $('form-form');
+    var button = $('form-submit');
+    var label = button.textContent;
+
+    clearFieldErrors(form);
+    show($('form-notice'), false);
+
+    var values = {};
+    form.querySelectorAll('[name]').forEach(function (input) {
+      if (input.type === 'checkbox') { values[input.name] = input.checked; return; }
+
+      var text = input.value.trim();
+
+      /* AN EMPTY BOX IS LEFT OUT, NOT SENT AS "". On an update that is the
+         difference between "I am not changing the phone number" and "the
+         patient has no phone number", and the server reads it that way. */
+      if (text !== '') { values[input.name] = text; }
+    });
+
+    button.disabled = true;
+    button.textContent = 'Saving…';
+
+    var body = { action: formState.key, values: values };
+    if (formState.id) { body.id = formState.id; }
+
+    api('POST', '/console/actions/' + encodeURIComponent(formState.key), body)
+      .then(function (result) {
+        closeDialog($('form-dialog'));
+        toast('good', (result && result.message) || 'Done.');
+
+        if (formState.after) { formState.after(); }
+      })
+      .catch(function (error) {
+        var orphans = applyFieldErrors(error.fields);
+        var first = firstInvalid(form);
+
+        if (first) { first.focus(); }
+
+        if (!first || orphans.length) {
+          notice($('form-notice'), 'bad', orphans.length ? orphans.join(' ') : error.message, error.requestId);
+          show($('form-notice'), true);
+        }
+      })
+      .then(function () {
+        button.disabled = false;
+        button.textContent = label;
+      });
+  }
+
   /* ── Navigation ───────────────────────────────────────────────────────── */
 
   function goTo(view) {
@@ -956,9 +1532,13 @@
       else { tabs[i].removeAttribute('aria-current'); }
     }
 
-    ['queues', 'register', 'find', 'node'].forEach(function (name) {
+    ['queues', 'register', 'find', 'node', 'screen', 'record'].forEach(function (name) {
       show($('view-' + name), name === view);
     });
+
+    /* LEAVING THE TREE'S SCREENS CLEARS THE TREE'S MARK. Otherwise pressing
+       Queues leaves "Blood units" still looking like the page you are on. */
+    if (view !== 'screen' && view !== 'record') { markOpenScreen(''); }
 
     if (view === 'queues') { refreshQueues(); }
     if (view === 'node') { refreshNode(); }
@@ -3425,6 +4005,56 @@
       var tab = event.target.closest('.tab');
       if (tab) { goTo(tab.getAttribute('data-view')); }
     });
+
+    /* ── The tree, the generic list, the generic record, the generic form ── */
+
+    $('side-open').addEventListener('click', function () {
+      sideOpen($('side').hidden);
+    });
+    $('side-close').addEventListener('click', function () { sideOpen(false); });
+    $('side-scrim').addEventListener('click', function () { sideOpen(false); });
+
+    $('side-tree').addEventListener('click', function (event) {
+      var link = event.target.closest('.side-link');
+      if (link) { openScreen(link.getAttribute('data-screen'), link.firstChild.textContent); }
+    });
+
+    /* THE DRAWER IS ONLY A DRAWER WHILE THE WINDOW IS NARROW. Rotating a tablet
+       into landscape must not leave the tree hidden behind a handle that is
+       itself now hidden. */
+    window.matchMedia('(max-width: 859px)').addEventListener('change', function (event) {
+      sideOpen(!event.matches ? true : false);
+    });
+
+    $('screen-refresh').addEventListener('click', refreshScreen);
+    $('screen-search').addEventListener('click', function () {
+      screenState.q = $('screen-q').value.trim();
+      screenState.page = 1;
+      refreshScreen();
+    });
+    $('screen-q').addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); $('screen-search').click(); }
+    });
+    $('screen-q').addEventListener('search', function () {
+      if (!this.value.trim() && screenState.q) { $('screen-search').click(); }
+    });
+    $('screen-voided').addEventListener('change', function () {
+      screenState.voided = this.checked;
+      screenState.page = 1;
+      refreshScreen();
+    });
+    $('screen-prev').addEventListener('click', function () {
+      if (screenState.page > 1) { screenState.page -= 1; refreshScreen(); }
+    });
+    $('screen-next').addEventListener('click', function () {
+      screenState.page += 1;
+      refreshScreen();
+    });
+
+    $('record-refresh').addEventListener('click', refreshRecord);
+
+    $('form-form').addEventListener('submit', submitForm);
+    $('form-cancel').addEventListener('click', function () { closeDialog($('form-dialog')); });
 
     $('sync-chip').addEventListener('click', function () { goTo('node'); });
     $('sync-now').addEventListener('click', syncNow);

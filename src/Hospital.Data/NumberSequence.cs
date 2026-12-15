@@ -4,9 +4,8 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Ports;
-using Hospital.Data;
 
-namespace Hospital.Clinical.Infrastructure.Persistence;
+namespace Hospital.Data;
 
 /// <summary>
 /// The branch's own counters: patient numbers, visit numbers, receipt numbers.
@@ -39,6 +38,52 @@ public sealed class NumberSequence
     /// <summary>Kinds, as the PHP side spells them.</summary>
     public const string Patient = "patient";
     public const string Visit = "visit";
+
+    /// <summary>
+    /// Every document number this branch issues: the column that carries it, the
+    /// counter it comes from, the letter it is rendered with, and the table the
+    /// counter can be checked against.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// SPELLED OUT, NOT DERIVED, AND THE LETTERS MUST ALL DIFFER. A receipt and
+    /// a referral both begin with R; derived letters would print
+    /// <c>HK-R-000001</c> for both and a clerk reading one down a telephone
+    /// could not say which. The letters are therefore chosen here and a test
+    /// refuses a duplicate.
+    /// </para>
+    /// <para>
+    /// THE LEDGER IS WHAT MAKES A COUNTER REPAIRABLE. It is the table and column
+    /// the number lands in, so <see cref="NextAsync"/> can walk a counter that
+    /// has fallen behind its rows forward instead of handing out a number the
+    /// unique index will refuse in front of a patient. A kind with no ledger
+    /// still issues numbers; it simply cannot be repaired that way.
+    /// </para>
+    /// </remarks>
+    public static readonly IReadOnlyDictionary<string, Document> Documents =
+        new Dictionary<string, Document>(StringComparer.Ordinal)
+        {
+            ["patient_no"] = new(Patient, "P", "hms_patients"),
+            ["visit_no"] = new(Visit, "V", "hms_visits"),
+            ["admission_no"] = new("admission", "A", "hms_admissions"),
+            ["appointment_no"] = new("appointment", "B", "hms_appointments"),
+            ["receipt_no"] = new("receipt", "R", "hms_payments"),
+            ["invoice_no"] = new("payer-invoice", "I", "hms_payer_invoices"),
+            ["po_no"] = new("purchase-order", "O", "hms_purchase_orders"),
+            ["bill_no"] = new("vendor-bill", "L", "hms_vendor_bills"),
+            ["transfer_no"] = new("stock-transfer", "T", "hms_stock_transfers"),
+            ["count_no"] = new("stock-count", "C", "hms_stock_counts"),
+            ["entry_no"] = new("journal", "J", "hms_journal_entries"),
+            ["request_no"] = new("approval", "Q", "hms_approval_requests"),
+            ["asset_no"] = new("asset", "S", "hms_assets"),
+            ["referral_no"] = new("referral", "F", "hms_referrals"),
+            ["preauth_no"] = new("preauthorisation", "Z", "hms_preauthorizations"),
+            ["donor_no"] = new("blood-donor", "D", "hms_blood_donors"),
+            ["unit_no"] = new("blood-unit", "U", "hms_blood_units"),
+        };
+
+    /// <summary>One kind of document number: its counter, letter and ledger.</summary>
+    public sealed record Document(string Kind, string Letter, string? Table);
 
     private readonly IDatabasePort _db;
     private readonly IClockPort _clock;
@@ -132,12 +177,19 @@ public sealed class NumberSequence
     private const int MaxSkips = 1000;
 
     /// <summary>Where numbers of this kind are actually recorded, if anywhere.</summary>
-    private static (string Table, string Column)? Ledger(string kind) => kind switch
+    private static (string Table, string Column)? Ledger(string kind)
     {
-        Patient => ("hms_patients", "patient_no"),
-        Visit => ("hms_visits", "visit_no"),
-        _ => null,
-    };
+        foreach (var (column, document) in Documents)
+        {
+            if (string.Equals(document.Kind, kind, StringComparison.Ordinal)
+                && document.Table is { } table)
+            {
+                return (table, column);
+            }
+        }
+
+        return null;
+    }
 
     private async Task<bool> TakenAsync(
         string table,
@@ -195,12 +247,17 @@ public sealed class NumberSequence
     /// </remarks>
     internal static string Format(string branchCode, string kind, long number)
     {
-        var letter = kind switch
+        var letter = "X";
+
+        foreach (var document in Documents.Values)
         {
-            Patient => "P",
-            Visit => "V",
-            _ => kind.Length > 0 ? kind[..1].ToUpperInvariant() : "X",
-        };
+            if (string.Equals(document.Kind, kind, StringComparison.Ordinal))
+            {
+                letter = document.Letter;
+
+                break;
+            }
+        }
 
         var code = branchCode.Trim().ToUpperInvariant();
 

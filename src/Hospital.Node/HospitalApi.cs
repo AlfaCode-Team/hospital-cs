@@ -13,6 +13,8 @@ using Hospital.Access.Api.Contracts;
 using Hospital.Access.Infrastructure.Controllers;
 using Hospital.Clinical.Api.Contracts;
 using Hospital.Clinical.Infrastructure.Controllers;
+using Hospital.Screens.Api.Contracts;
+using Hospital.Screens.Infrastructure.Controllers;
 using Hospital.Sync.Infrastructure.Controllers;
 
 namespace Hospital.Node;
@@ -198,6 +200,87 @@ public static class HospitalApi
                 "patient.update",
                 static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
             name: "patient.update");
+
+        // ── The console's screens ─────────────────────────────────────────────
+        //
+        // FIVE ROUTES FOR EIGHTY-EIGHT SCREENS. The screens differ in what they
+        // declare, not in what they do, so one generic pair of routes reads them
+        // all and one pair writes them. The alternative — a route per screen —
+        // is some hundreds of routes, each one a place to forget the permission
+        // check that this way happens exactly once, in ScreenService.
+        //
+        // The screen name is a path SEGMENT and is never built into SQL: it is
+        // used to look up a declaration that ships inside the binary, and a name
+        // that is not in it answers 404. See QueryBuilder for why that matters.
+        routes.Get(
+            "/api/hms/console/nav",
+            Dispatch(actions, json, "screens.nav"),
+            name: "screens.nav");
+
+        routes.Get(
+            "/api/hms/console/screens/{screen:segment}",
+            Dispatch<ListQuery>(
+                actions,
+                json,
+                "screens.list",
+                static (body, context) =>
+                {
+                    body.Screen = context.RouteValue("screen") ?? body.Screen;
+                    body.Q = Query(context, "q") ?? Query(context, "term");
+                    body.Page = Number(Query(context, "page"), 1);
+                    body.Size = Number(Query(context, "size"), 0);
+                    body.Voided = string.Equals(Query(context, "voided"), "1", StringComparison.Ordinal);
+
+                    return body;
+                }),
+            name: "screens.list");
+
+        routes.Get(
+            "/api/hms/console/screens/{screen:segment}/{id:uuid}",
+            Dispatch<DetailQuery>(
+                actions,
+                json,
+                "screens.detail",
+                static (body, context) =>
+                {
+                    body.Screen = context.RouteValue("screen") ?? body.Screen;
+                    body.Id = context.RouteValue("id") ?? body.Id;
+
+                    return body;
+                }),
+            name: "screens.detail");
+
+        routes.Get(
+            "/api/hms/console/forms/{action:segment}",
+            Dispatch<FormRequest>(
+                actions,
+                json,
+                "screens.form",
+                static (body, context) =>
+                {
+                    body.Action = context.RouteValue("action") ?? body.Action;
+
+                    return body;
+                }),
+            name: "screens.form");
+
+        // THE PATH NAMES THE ACTION, THE BODY CARRIES THE FORM. One POST for
+        // every write the console offers, because the action's own declaration
+        // already says what it collects and what it may touch — and because a
+        // write whose name is in the URL is a write that appears in a log.
+        routes.Post(
+            "/api/hms/console/actions/{action:segment}",
+            Dispatch<WriteRequest>(
+                actions,
+                json,
+                "screens.write",
+                static (body, context) =>
+                {
+                    body.Action = context.RouteValue("action") ?? body.Action;
+
+                    return body;
+                }),
+            name: "screens.write");
 
         // ── Visits and the queues ─────────────────────────────────────────────
         routes.Post(

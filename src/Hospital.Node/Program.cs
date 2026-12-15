@@ -19,6 +19,7 @@ using Hospital.Data;
 using Hospital.Data.Policy;
 using Hospital.Data.Printing;
 using Hospital.Node;
+using Hospital.Screens;
 using Hospital.Sync;
 using Hospital.Sync.Api.Contracts;
 
@@ -280,14 +281,23 @@ Kernel BuildKernel()
             // would repeat the Permits mistake exactly: one owner per type, and
             // a ScopeViolationException on whichever module registered second.
             .Bind<IPrinterPort>(resolver => new Printers(resolver.Make<ILoggerPort>())))
-        .WithModules(typeof(ClinicalModule), typeof(SyncModule), typeof(AccessModule))
+        .WithModules(
+            typeof(ClinicalModule),
+            typeof(SyncModule),
+            typeof(AccessModule),
+            typeof(ScreensModule))
 
-        // ALL THREE MODULES ARE ESSENTIAL, which for this node is not laziness.
-        // The clinical module answers every screen, the sync module every tick,
-        // and the access module every single request — the session guard runs in
-        // front of all of them. There is no request here that needs none of the
-        // three, so an on-demand graph would compute the same answer every call.
-        .WithEssentialModules(typeof(ClinicalModule), typeof(SyncModule), typeof(AccessModule))
+        // ALL FOUR MODULES ARE ESSENTIAL, which for this node is not laziness.
+        // The clinical module answers the queue screens, the screens module the
+        // other eighty-odd, the sync module every tick, and the access module
+        // every single request — the session guard runs in front of all of them.
+        // There is no request here that needs none of the four, so an on-demand
+        // graph would compute the same answer every call.
+        .WithEssentialModules(
+            typeof(ClinicalModule),
+            typeof(SyncModule),
+            typeof(AccessModule),
+            typeof(ScreensModule))
         .Build();
 }
 

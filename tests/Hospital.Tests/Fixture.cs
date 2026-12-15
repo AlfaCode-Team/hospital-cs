@@ -46,6 +46,17 @@ public sealed class Fixture : IAsyncDisposable
 
     public string BranchId { get; }
 
+    /// <summary>
+    /// The branch code that goes in every document number this fixture issues.
+    /// </summary>
+    /// <remarks>
+    /// NOT BLANK AND NOT "LOCAL". NumberSequence refuses to issue a number
+    /// without a branch code, by design (SRS 6.3), so a fixture without one
+    /// would make every numbered write in the suite fail for a reason that has
+    /// nothing to do with what is being tested.
+    /// </remarks>
+    public string BranchCode => "TS";
+
     public UnitOfWork Work { get; }
 
     /// <summary>
