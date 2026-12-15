@@ -57,7 +57,17 @@
     <Property Id="ARPHELPLINK" Value="https://github.com/AlfaCode-Team/hospital-cs" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/AlfaCode-Team/hospital-cs" />
     <Property Id="ARPCONTACT" Value="AlfaCode Team" />
-    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!--
+      NO ARPNOMODIFY HERE. WixUI_InstallDir.wxs:97 already declares it with the
+      same Value="1", and a second declaration is WIX0091, a duplicate symbol
+      that fails the link. That error cannot be reproduced off Windows: WiX
+      stops at WIX0389 during COMPILE there and never reaches the linker, so
+      every duplicate symbol in this file is invisible until a Windows run.
+      Before adding an Id here, check it against the two wixlibs - they are zip
+      archives inside the wixext DLLs, holding a wix-ir.json that lists all
+      1,086 of their symbols.
+    -->
 
     <!--
       ════════════════════════════════════════════════════════════════════
