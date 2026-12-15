@@ -1,0 +1,130 @@
+# The Windows installer
+
+An MSI that leaves a clinic PC with a running service, a configuration only
+administrators can read, and a Start-menu link to the console. The person
+running it is not a developer and will not come back.
+
+## Building it
+
+**Only on Windows.** WiX compiles the sources anywhere — it is a .NET tool —
+but producing an `.msi` needs Windows Installer itself, and on macOS or Linux
+`wix` prints *"The WiX Toolset only supports Windows… All behavior after this
+point is undefined"* and fails. The release workflow's `windows-latest` leg is
+therefore the first machine that ever builds this; treat a red MSI step there
+as a real failure, never as a flake.
+
+```powershell
+dotnet publish src\Hospital.Node\Hospital.Node.csproj -c Release `
+  -r win-x64 --self-contained true -p:PublishSingleFile=true `
+  -p:Version=1.2.3 -o .\publish\win-x64
+
+dotnet build installer\windows\HospitalNode.wixproj -c Release `
+  -p:Version=1.2.3 -p:PublishFolder="$(Resolve-Path .\publish\win-x64)"
+```
+
+The licence page reads `License.rtf`, which is `LICENSE` converted. Regenerate
+it when the licence changes — not with `textutil`, whose output carries
+`\cocoartf` control words and Helvetica:
+
+```bash
+python3 - <<'PY'
+import pathlib
+text = pathlib.Path("LICENSE").read_text()
+esc = lambda s: "".join("\\"+c if c in "\\{}" else c if ord(c)<128 else "\\u%d?"%ord(c) for c in s)
+paras = [" ".join(l.strip() for l in p.split("\n") if l.strip())
+         for p in text.replace("\r\n","\n").split("\n\n")]
+body = "\n".join("\\pard\\sa120\\sl240\\slmult1 " + esc(p) + "\\par" for p in paras if p)
+pathlib.Path("installer/windows/License.rtf").write_text(
+    "{\\rtf1\\ansi\\ansicpg1252\\deff0\n{\\fonttbl{\\f0\\fswiss\\fcharset0 Segoe UI;}}\n"
+    "\\viewkind4\\uc1\\fs18\n" + body + "\n}\n", encoding="ascii")
+PY
+```
+
+## What it does, in order
+
+1. Licence → install folder → **branch settings** → ready.
+2. Copies the whole publish folder to `C:\Program Files\HKM Hospital Node`.
+   That is more than one file: `PublishSingleFile` does **not** fold
+   `e_sqlite3.dll` into the executable.
+3. Runs `configure.ps1`, which writes `.env`, creates
+   `C:\ProgramData\HKM Hospital\{data,logs}` and locks `.env` to SYSTEM and the
+   local administrators.
+4. `Hospital.Node.exe install` — the service registers **itself**, from its own
+   path. There is no `ServiceInstall` element here; see the note at the top of
+   `Package.wxs`.
+5. `Hospital.Node.exe start`.
+
+Any failure rolls the whole thing back. An uninstall stops and deregisters the
+service **before** the files move, so there is no "in use — reboot to finish".
+
+## Installing it silently, across twelve branches
+
+```bat
+msiexec /i HospitalNode.msi /qn ^
+  HMS_BRANCH_ID=9f3c7b21-... ^
+  HMS_BRANCH_CODE=KLA ^
+  HMS_SYNC_PEER_URL=https://hospital.example.org ^
+  HMS_SYNC_KEY=...
+```
+
+Every property is declared `Secure="yes"`, without which msiexec discards it
+when it hands the install to the elevated service — the install then runs with
+every setting empty. `HMS_SYNC_KEY` is additionally `Hidden="yes"`, so a
+verbose log records it as `**********`.
+
+## Reconfiguring later, without the MSI
+
+```powershell
+cd "C:\Program Files\HKM Hospital Node"
+powershell -ExecutionPolicy Bypass -File configure.ps1 `
+  -InstallFolder "$PWD" -PeerUrl "https://new.example.org" -SyncKey "..."
+Restart-Service hkm-hospital-kla
+```
+
+Anything left out keeps what the existing `.env` says. That is also what makes
+**upgrades** work: a major upgrade re-runs msiexec with none of the original
+properties, and a script that wrote every value it was given would blank a
+working branch's identity on every patch.
+
+## Decisions worth knowing before you change something
+
+**The upgrade code is permanent.** `9360C34B-…` is the only thing telling
+Windows that version 2 is the same product as version 1. Change it and every
+clinic gets two entries in Add/Remove Programs, two copies of the files, and
+two services fighting over port 8787.
+
+**x64 only.** The arm64 MSI is deliberately not built: WiX's Util extension
+carries a different custom-action binary per architecture (`Wix4UtilCA_X64` vs
+`Wix4UtilCA_A64`), which would be a second artefact nobody here can test.
+Windows on ARM runs the x64 node under emulation, and `win-arm64` ships as a
+zip for anyone who would rather not.
+
+**The custom actions are type 34** — a `Directory` plus an `ExeCommand` —
+rather than the Util extension's `QuietExec`, for the same architecture reason.
+Windows Installer resolves the directory and formats the command line when it
+writes the execution script, which is why `[INSTALLFOLDER]` still means
+something inside a deferred action.
+
+**The data directory is not owned by the installer.** It is created by
+`configure.ps1` and appears in no component, so no uninstall, repair or
+rollback can remove a branch's database. Left to itself the node would put that
+database in `LocalApplicationData`, which for a service running as LocalSystem
+is `C:\Windows\system32\config\systemprofile\AppData\Local` — a real directory
+that really works, and the last place anyone would point a backup at.
+
+**WiX is pinned to 6.0.2.** 7.0.1 exists. Nothing here can be tested on the
+machine it is written on, so the version that moves is the one whose breaking
+changes would be discovered by a clinic. Move it with a test install behind it.
+
+## Not done
+
+**It is not signed.** No Authenticode certificate, so SmartScreen warns on
+first run and an administrator sees "Unknown publisher" on the elevation
+prompt. The fix is a code-signing certificate, `signtool` on both the exe and
+the MSI, and nothing else — WiX's SDK has `WixToolset.Signing.targets` ready
+for it. Until then, `SHA256SUMS` on the release page is the only integrity
+claim this project can make.
+
+**No test install has been run.** The sources compile; whether the sequence,
+the dialog and the rollback behave has to be verified on a real Windows
+machine or VM.

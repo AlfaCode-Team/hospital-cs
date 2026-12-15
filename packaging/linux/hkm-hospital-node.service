@@ -1,0 +1,47 @@
+# The systemd unit the README has been telling people to write.
+#
+# THE SERVICE VERBS DO NOT WORK HERE AND THAT IS BY DESIGN: the kernel's service
+# host registers with the Windows SCM and with launchd, and has no systemd
+# generator. `run` is the supported path on Linux, it stops cleanly on SIGTERM,
+# and this file is the rest of what that sentence implies.
+
+[Unit]
+Description=HKM Hospital branch node
+Documentation=https://github.com/AlfaCode-Team/hospital-cs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+
+# NAMED OUTRIGHT, because a service has no working directory worth the name and
+# the binary lives in /opt while its configuration lives in /etc. EnvFile treats
+# a named file that is missing as fatal, which is the behaviour wanted here: a
+# node that starts on defaults is a node with the wrong branch identity.
+Environment=HMS_ENV_FILE=/etc/hkm-hospital-node/.env
+ExecStart=/opt/hkm-hospital-node/Hospital.Node run
+
+User=hkm-hospital
+Group=hkm-hospital
+
+Restart=on-failure
+RestartSec=5
+
+# LONGER THAN THE HOST'S OWN DRAIN (25s), so the deadline systemd enforces is
+# one deadline rather than the tighter of two — see ServiceHostOptions.
+TimeoutStopSec=40
+
+# A hospital node reads one database and writes one log directory. Everything
+# else on the disk is none of its business, and ProtectSystem=strict is what
+# turns that sentence into something the kernel enforces rather than a hope.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/hkm-hospital-node /var/log/hkm-hospital-node
+
+[Install]
+WantedBy=multi-user.target

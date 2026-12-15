@@ -52,3 +52,25 @@ jobs:
       # A console harness, not a test adapter: it exits non-zero on failure.
       - name: Tests
         run: dotnet run --project tests/Hospital.Tests -c Release --no-build
+
+      # ─────────────────────────────────────────────────────────────────────
+      # THE INSTALLER, ON EVERY PULL REQUEST, AND ONLY HERE.
+      #
+      # WiX refuses to produce an MSI off Windows, so without this step the
+      # first machine that ever compiles installer/windows is the one building
+      # a tagged release — which is the worst moment to discover that a
+      # renamed file or a new WiX major has broken it. The MSI is thrown away;
+      # what is being tested is that it can be made at all.
+      # ─────────────────────────────────────────────────────────────────────
+      - name: The installer still builds
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          dotnet publish src/Hospital.Node/Hospital.Node.csproj `
+            -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
+            -o ./publish/win-x64
+          dotnet build installer/windows/HospitalNode.wixproj -c Release `
+            -p:PublishFolder="$(Resolve-Path ./publish/win-x64)"
+          if (-not (Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi)) {
+            throw "The WiX build reported success and produced no .msi"
+          }

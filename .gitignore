@@ -12,3 +12,8 @@ var/
 *.sqlite-wal
 .env
 .env.local
+
+# Release output. publish/ is what dotnet publish writes and dist/ is what the
+# packaging scripts write; both are rebuilt from a tag and neither is a source.
+publish/
+dist/

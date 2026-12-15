@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  THE MARK. One square, one cross, two colours, no radius.
+
+  It is not a new drawing: it is `.signin-mark` from console.css at any size —
+  a filled square in the accent-deep token (#005499) carrying a white glyph. The
+  stylesheet sets radius 0 on everything it draws because Windows 10 controls
+  have square corners, and an icon with rounded ones would be the only curved
+  thing the operator ever sees in this program.
+
+  The cross geometry is the favicon's, unchanged: arm 1/8 of the square, arms
+  reaching from 3/16 to 13/16. It was already proven to read at 16px.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="HKM Hospital branch node">
+  <rect width="256" height="256" fill="#005499"/>
+  <path d="M112 48h32v64h64v32h-64v64h-32v-64H48v-32h64z" fill="#ffffff"/>
+</svg>

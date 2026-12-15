@@ -1,0 +1,50 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+
+  <!--
+    PINNED TO 6.0.2, NOT THE NEWEST. 7.0.1 is out; the three packages this needs
+    all publish it. The reason to stay is that nothing here can be tested on the
+    machine it is written on — WiX refuses to produce an MSI anywhere but
+    Windows — so the version that moves is the one whose breaking changes would
+    be discovered by a clinic. Move it deliberately, with a test install behind
+    it, not as housekeeping.
+  -->
+
+  <PropertyGroup>
+    <OutputName>HospitalNode</OutputName>
+    <OutputType>Package</OutputType>
+
+    <!--
+      x64 ONLY, AND THE arm64 MSI IS DELIBERATELY NOT BUILT.
+
+      WiX picks its architecture from this (wix.targets line 174: unset means
+      x86, which would refuse to install into ProgramFiles64Folder). An arm64
+      package would need its own build, and the Util extension it uses carries
+      a different custom-action binary per architecture, so it is a second
+      untested artefact for a machine no clinic in this deployment has.
+      Windows on ARM runs the x64 node under emulation; the arm64 zip is there
+      for anyone who would rather not.
+    -->
+    <InstallerPlatform>x64</InstallerPlatform>
+
+    <!--
+      THE PAYLOAD IS A PUBLISH OUTPUT, NOT A PROJECT REFERENCE. Referencing
+      Hospital.Node.csproj from here would hand WiX the framework-dependent
+      build: the one that needs a .NET runtime installed, which is exactly what
+      a clinic PC does not have. The release workflow publishes self-contained
+      first and points this at the folder.
+    -->
+    <PublishFolder Condition="'$(PublishFolder)' == ''">$(MSBuildThisFileDirectory)..\..\publish\win-x64</PublishFolder>
+
+    <!-- Overridden by CI from the tag. See the version rules in README.md. -->
+    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+
+    <DefineConstants>PublishFolder=$(PublishFolder)</DefineConstants>
+    <SuppressIces>ICE61</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="6.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="6.0.2" />
+  </ItemGroup>
+
+</Project>

@@ -1,3 +1,5 @@
+<img src="brand/wordmark.png" alt="HKM Hospital — branch node" width="320">
+
 # Hospital branch node (C#)
 
 An **offline-first** hospital branch node on the C# HKM kernel. It holds a full
@@ -41,6 +43,62 @@ implements. There is nothing to deploy on the cloud side to adopt it.
 
 **The link can be down for a week and the hospital keeps trading.** That is the
 only requirement that shaped this project; every decision below follows from it.
+
+---
+
+## Installing a release
+
+Every release ships **self-contained** builds: nothing below needs a .NET
+runtime on the machine. Check the download against `SHA256SUMS` on the release
+page first — none of it is code-signed, so Windows SmartScreen and macOS
+Gatekeeper will both warn, and that checksum is the only integrity claim this
+project can currently make.
+
+| Machine | File | What you get |
+|---|---|---|
+| A clinic PC, Windows 64-bit | `HospitalNode-*-x64.msi` | The service installed, configured and started |
+| Windows, no installer wanted | `hospital-node-*-win-x64.zip` | The files; register it yourself with `Hospital.Node.exe install` |
+| Windows on ARM | `hospital-node-*-win-arm64.zip` | As above. There is no arm64 MSI — see [installer/windows](installer/windows/README.md) |
+| Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` | `/opt`, a systemd unit, a service account, a conffile at `/etc/hkm-hospital-node/.env` |
+| Any other Linux | `hospital-node-*-linux-*.tar.gz` | The files and [a unit to copy](packaging/linux/hkm-hospital-node.service) |
+| macOS | `hkm-hospital-node-*-osx-arm64.pkg` | `/usr/local`, plus `hospital-node` on the PATH |
+
+**Nothing starts until the branch is named.** A node without `HMS_BRANCH_ID`
+refuses to run rather than guess which hospital it belongs to, so the Windows
+installer asks for it on its own page, the `.deb` tells you where to put it and
+declines to start the service, and the `.pkg` prints the three commands.
+
+### The Windows installer
+
+It asks for the branch id, the branch code, the cloud address, the sync key and
+the console port; writes them to `.env` next to the binary and locks that file
+to SYSTEM and the local administrators; puts the database and the logs under
+`C:\ProgramData\HKM Hospital\` rather than in LocalSystem's profile; registers
+the service by having the executable register **itself**; and starts it. A
+failure at any step rolls the whole install back.
+
+For a roll-out across branches it takes every setting on the command line:
+
+```bat
+msiexec /i HospitalNode.msi /qn HMS_BRANCH_ID=... HMS_BRANCH_CODE=KLA ^
+        HMS_SYNC_PEER_URL=https://hospital.example.org HMS_SYNC_KEY=...
+```
+
+Details, and the decisions behind them, are in
+[`installer/windows/README.md`](installer/windows/README.md).
+
+### Building the packages yourself
+
+```bash
+dotnet publish src/Hospital.Node/Hospital.Node.csproj -c Release \
+  -r linux-x64 --self-contained true -p:PublishSingleFile=true -o ./publish/linux-x64
+
+packaging/linux/build-deb.sh ./publish/linux-x64 1.2.3 amd64 ./dist   # Linux
+packaging/macos/build-pkg.sh ./publish/osx-arm64 1.2.3 ./dist         # macOS
+```
+
+The MSI can only be built on Windows. `.github/workflows/release.yml` does all
+six targets from one tag.
 
 ---
 
@@ -121,7 +179,9 @@ and that is indistinguishable from a code fault until you can see the values.
 
 On **Linux** the service verbs exit 1 by design — there is no systemd generator
 in the kernel's service host. `run` is the supported path there and stops
-cleanly on SIGTERM; write a unit that invokes it.
+cleanly on SIGTERM. The unit that invokes it is
+[`packaging/linux/hkm-hospital-node.service`](packaging/linux/hkm-hospital-node.service),
+and the `.deb` installs it for you.
 
 ### Configuration
 
