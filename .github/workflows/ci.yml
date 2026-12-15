@@ -1,0 +1,113 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    # WINDOWS IS NOT OPTIONAL HERE. This node is destined to run as a Windows
+    # service in a clinic, and the two places it touches the operating system
+    # directly -- the service host and the local SQLite file -- are exactly the
+    # two that differ. Ubuntu is the fast check; Windows is the real target.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # WHERE THE KERNEL AND THE NINE PLUGINS COME FROM, as of today: only the
+      # organisation's GitHub feed. They are NOT on nuget.org -- every one of
+      # them is a 404 there -- so the public source in NuGet.config is a plan,
+      # not a fallback, and this step is the whole of the restore's access to
+      # them. GitHub Packages refuses an anonymous read regardless, so a token
+      # is always attached.
+      #
+      # GITHUB_TOKEN is scoped to THIS repository, and the packages live in the
+      # kernel's namespace, so it can read them only once the packages grant
+      # hospital-cs Actions access. Until then this is a 403 and no token
+      # change fixes it. PACKAGES_READ_TOKEN is the escape hatch: a classic PAT
+      # carrying read:packages and nothing else. Set it and the restore works
+      # with no package setting touched; leave it unset and this falls back to
+      # the run's own token, which is the right end state.
+      - name: Authenticate the organisation feed
+        shell: bash
+        run: |
+          dotnet nuget update source github \
+            --username ci \
+            --password "${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text \
+            --configfile NuGet.config
+
+      - name: Restore
+        run: dotnet restore Hospital.slnx
+
+      - name: Build
+        run: dotnet build Hospital.slnx -c Release --no-restore
+
+      # A console harness, not a test adapter: it exits non-zero on failure.
+      - name: Tests
+        run: dotnet run --project tests/Hospital.Tests -c Release --no-build
+
+      # ─────────────────────────────────────────────────────────────────────
+      # THE INSTALLER, ON EVERY PULL REQUEST, AND ONLY HERE.
+      #
+      # WiX refuses to produce an MSI off Windows, so without this step the
+      # first machine that ever compiles installer/windows is the one building
+      # a tagged release — which is the worst moment to discover that a
+      # renamed file or a new WiX major has broken it. The MSI is thrown away;
+      # what is being tested is that it can be made at all.
+      # ─────────────────────────────────────────────────────────────────────
+      # configure.ps1 is SHIPPED and runs on every install, elevated, and
+      # nothing else here executes it - so without this a syntax error in it
+      # reaches a clinic. Parsing is not running it, but it catches the class of
+      # mistake that cannot be caught on a Mac, where pwsh is not installed.
+      - name: configure.ps1 parses
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path installer/windows/configure.ps1).Path, [ref]$null, [ref]$errs)
+          if ($errs) {
+            $errs | ForEach-Object { Write-Host "  $_" }
+            throw "configure.ps1 does not parse"
+          }
+          "  configure.ps1 parses"
+
+      - name: The installer still builds
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # pwsh does not stop on a failed native command, so each exit code is
+          # checked. Without this a compile error reaches the test below and is
+          # reported as "built fine, produced nothing" - which is what the first
+          # Windows run said about a plain WIX0150.
+          dotnet publish src/Hospital.Node/Hospital.Node.csproj `
+            -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
+            -o ./publish/win-x64
+          if ($LASTEXITCODE -ne 0) { throw "publish failed with exit code $LASTEXITCODE" }
+
+          dotnet build installer/windows/HospitalNode.wixproj -c Release `
+            -p:PublishFolder="$(Resolve-Path ./publish/win-x64)"
+          if ($LASTEXITCODE -ne 0) { throw "the WiX build failed with exit code $LASTEXITCODE" }
+
+          $msi = Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi
+          if (-not $msi) {
+            throw "The WiX build reported success and produced no .msi"
+          }
+          $msi | ForEach-Object { "  {0}  {1:N0} bytes" -f $_.Name, $_.Length }

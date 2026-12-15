@@ -50,4 +50,30 @@
     <HkmVersion>0.1.0</HkmVersion>
   </PropertyGroup>
 
+  <!--
+    WHO MADE THIS, AND WHICH BUILD IT IS.
+
+    These are not packaging decoration. Every one of them is read by somebody
+    who cannot ask: Windows shows Company and Copyright on a file's Details tab
+    and FileVersion in Add/Remove Programs; a crash report carries
+    InformationalVersion; and a support call about a clinic machine begins with
+    "right-click the exe and read me the version", which only works if it is
+    there. A binary that says nothing about itself is one that has to be
+    identified by its byte size.
+
+    VERSION IS A DEFAULT AND CI REPLACES IT. The release workflow passes
+    -p:Version=<the tag>, so this number is only ever what a developer's own
+    build reports. It is deliberately the lowest plausible one rather than
+    something that looks released.
+  -->
+  <PropertyGroup>
+    <Product>HKM Hospital branch node</Product>
+    <Company>AlfaCode Team</Company>
+    <Authors>AlfaCode Team</Authors>
+    <Copyright>Copyright (c) 2026 Hakeem Shamavu (AlfaCode Team)</Copyright>
+    <RepositoryUrl>https://github.com/AlfaCode-Team/hospital-cs</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
 </Project>

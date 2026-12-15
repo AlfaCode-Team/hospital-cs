@@ -25,6 +25,7 @@ PrintingTests.Register(registry);
 RoutingTests.Register(registry);
 TriageTests.Register(registry);
 ConsoleTests.Register(registry);
+ScreenTests.Register(registry);
 WiringTests.Register(registry);
 EnvFileTests.Register(registry);
 

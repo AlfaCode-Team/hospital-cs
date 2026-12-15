@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Hospital.Screens</RootNamespace>
+    <AssemblyName>Hospital.Screens</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AlfacodeTeam.ServicePlatform.Kernel" Version="$(HkmVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Hospital.Data/Hospital.Data.csproj" />
+  </ItemGroup>
+
+  <!--
+    THE DECLARATION IS PART OF THE BINARY, for the same reason the console's
+    HTML is: there is no state where this node runs and does not know which
+    screens it has. `console-manifest.json` is generated from the cloud's own
+    ConsoleNav/ConsoleDetail/ConsoleForms by tools/console-manifest.py and must
+    never be hand-edited; `console-screens.json` is maintained here, because the
+    cloud keeps that knowledge in controllers this node cannot run.
+  -->
+  <!--
+    THE MANIFEST THE BOOT PIPELINE READS. Without it the kernel refuses to start
+    with "No module.json found for ScreensModule" — and nothing in the test suite
+    catches that, because the tests build the service by hand and never run the
+    boot pipeline. This line is the whole of what stands between a green suite
+    and a node that will not come up.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="module.json" LogicalName="module.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="console-manifest.json" LogicalName="console/manifest.json" />
+    <EmbeddedResource Include="console-screens.json" LogicalName="console/screens.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Hospital.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

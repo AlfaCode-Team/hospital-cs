@@ -350,9 +350,10 @@ public sealed class SyncRepository
     /// </param>
     /// <remarks>
     /// <para>
-    /// THE REVISION IS ALWAYS THIS BRANCH'S OWN, never the sender's. Two nodes'
-    /// counters are unrelated, and storing a foreign one would make this node's
-    /// own cursors meaningless.
+    /// THE SENDER'S REVISION IS NEVER STORED. Two nodes' counters are unrelated,
+    /// and keeping a foreign one would make this node's own cursors meaningless.
+    /// An arriving row is written at revision 0 instead — see the comment at the
+    /// assignment for why that, and not a fresh local revision.
     /// </para>
     /// <para>
     /// SYNC-7's TIE-BREAK: for shared setup data a branch's edit loses to a local
@@ -393,7 +394,42 @@ public sealed class SyncRepository
             }
         }
 
-        columns["rev"] = stamp.Rev;
+        // ── A ROW THAT ARRIVED IS OWED TO NOBODY ────────────────────────────
+        //
+        // This used to be `stamp.Rev`, on the reasoning in the remarks above —
+        // the revision is this node's own, never the sender's. That reasoning is
+        // right and the conclusion was wrong, because of what `rev` MEANS on
+        // this side: ChangesSinceAsync selects `rev > pushed_through`, so a
+        // revision is a position in this node's OUTBOUND queue. Stamping an
+        // arriving row with a fresh one put it straight back in that queue.
+        //
+        // MEASURED, against a live cloud on 14 December 2026. Five consecutive
+        // exchanges with nothing whatsoever happening in the hospital:
+        //
+        //     run 1 | pushed=161 pulled=161 | rev=87 pending=161
+        //     run 2 | pushed=161 pulled=161 | rev=88 pending=161
+        //     run 3 | pushed=161 pulled=161 | rev=89 pending=161
+        //
+        // The two sides handed the same 161 rows back and forth for ever: at the
+        // default five-minute timer, about 92,000 row transfers a day to move
+        // nothing. No clinical content was corrupted — `updated_at` is carried
+        // across untouched and the cloud wins every shared row — but the cost
+        // that mattered was the COUNT. `pendingRecords` could never reach zero,
+        // so the "161 waiting" on the console's sync chip and in `check` was
+        // permanently meaningless, and nobody could tell real queued work from
+        // the echo.
+        //
+        // Zero is the schema's own default and says exactly the right thing:
+        // this row has never been in an outbound batch and does not need to be.
+        // The selector is a strict `>`, and pushed_through is never negative, so
+        // a row at 0 is excluded for ever — until somebody EDITS it here, which
+        // stamps a real revision through the ordinary write path and queues it.
+        //
+        // IT IS UNCONDITIONAL, not `fromCloud ? … : …`, and that is the whole
+        // rule: every row reaching this method arrived from the one peer this
+        // node has. A node with two peers would have to ask "owed to WHICH of
+        // them", which is a different design and not this one.
+        columns["rev"] = 0L;
 
         if (existing is null)
         {

@@ -1,0 +1,1264 @@
+{
+ "screens": {
+  "audit": {
+   "table": "hms_audit_log",
+   "order": "created_at desc",
+   "search": [
+    "action",
+    "username",
+    "entity"
+   ]
+  },
+  "patients": {
+   "table": "hms_patients",
+   "order": "created_at desc",
+   "search": [
+    "full_name",
+    "patient_no",
+    "phone",
+    "national_id"
+   ]
+  },
+  "visits": {
+   "table": "hms_visits",
+   "order": "created_at desc",
+   "search": [
+    "visit_no",
+    "complaint"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "started_at": {
+     "alias": "created_at"
+    }
+   }
+  },
+  "appointments": {
+   "table": "hms_appointments",
+   "order": "starts_at desc",
+   "search": [
+    "appointment_no",
+    "speciality"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "reason": {
+     "alias": "notes"
+    }
+   }
+  },
+  "followups": {
+   "table": "hms_followups",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "referrals": {
+   "table": "hms_referrals",
+   "order": "referred_at desc",
+   "search": [
+    "referral_no",
+    "facility_name",
+    "speciality"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "facility": {
+     "alias": "facility_name"
+    }
+   }
+  },
+  "bed-board": {
+   "table": "hms_beds",
+   "order": "bed_no",
+   "search": [
+    "bed_no"
+   ],
+   "columns": {
+    "bed_code": {
+     "alias": "bed_no"
+    },
+    "ward_name": {
+     "join": {
+      "via": "ward_id",
+      "table": "hms_wards",
+      "column": "name"
+     }
+    },
+    "patient_name": {
+     "expr": "(select p.full_name from hms_bed_assignments ba join hms_admissions a on a.id = ba.admission_id join hms_patients p on p.id = a.patient_id where ba.bed_id = {t}.id and ba.to_at is null and ba.is_voided = 0 limit 1)"
+    }
+   }
+  },
+  "admissions": {
+   "table": "hms_admissions",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "doses": {
+   "table": "hms_medication_administrations",
+   "order": "due_at",
+   "search": [
+    "medicine_name"
+   ],
+   "columns": {
+    "patient_name": {
+     "expr": "(select p.full_name from hms_admissions a join hms_patients p on p.id = a.patient_id where a.id = {t}.admission_id)"
+    }
+   }
+  },
+  "wards": {
+   "table": "hms_wards",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ],
+   "columns": {
+    "kind": {
+     "alias": "ward_type"
+    }
+   }
+  },
+  "lab": {
+   "table": "hms_lab_orders",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "procedures": {
+   "table": "hms_procedure_orders",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "dispensing": {
+   "table": "hms_prescriptions",
+   "order": "prescribed_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "visit_no": {
+     "join": {
+      "via": "visit_id",
+      "table": "hms_visits",
+      "column": "visit_no"
+     }
+    },
+    "medicine_name": {
+     "expr": "(select pi.medicine_name from hms_prescription_items pi where pi.prescription_id = {t}.id and pi.is_voided = 0 order by pi.line_no limit 1)"
+    }
+   }
+  },
+  "medicines": {
+   "table": "hms_medicines",
+   "order": "name",
+   "search": [
+    "name",
+    "category"
+   ],
+   "columns": {
+    "price": {
+     "alias": "sell_price"
+    },
+    "quantity": {
+     "expr": "coalesce((select sum(case when m.movement_type in ('in','return','adjust_up') then m.quantity else -m.quantity end) from hms_stock_movements m where m.medicine_id = {t}.id and m.is_voided = 0), 0)"
+    }
+   }
+  },
+  "carts": {
+   "table": "hms_pos_carts",
+   "order": "created_at desc"
+  },
+  "catalog-medicines": {
+   "table": "hms_medicines",
+   "order": "name",
+   "search": [
+    "name",
+    "category"
+   ],
+   "columns": {
+    "price": {
+     "alias": "sell_price"
+    }
+   }
+  },
+  "catalog-services": {
+   "table": "hms_services",
+   "order": "name",
+   "search": [
+    "name"
+   ],
+   "columns": {
+    "category": {
+     "alias": "service_type"
+    }
+   }
+  },
+  "catalog-lab-tests": {
+   "table": "hms_lab_tests",
+   "order": "name",
+   "search": [
+    "name"
+   ],
+   "columns": {
+    "category": {
+     "alias": "sample_type"
+    }
+   }
+  },
+  "catalog-procedures": {
+   "table": "hms_procedures",
+   "order": "name",
+   "search": [
+    "name"
+   ],
+   "omit": [
+    "category"
+   ]
+  },
+  "bills": {
+   "table": "hms_bills",
+   "order": "created_at desc",
+   "search": [
+    "bill_no",
+    "patient_name"
+   ]
+  },
+  "debtors": {
+   "table": "hms_bills",
+   "order": "created_at",
+   "search": [
+    "bill_no",
+    "patient_name"
+   ],
+   "where": "balance > 0",
+   "columns": {
+    "days": {
+     "expr": "cast(julianday('now') - julianday({t}.created_at) as integer)"
+    }
+   }
+  },
+  "packages": {
+   "table": "hms_packages",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ]
+  },
+  "expenses": {
+   "table": "hms_expenses",
+   "order": "spent_on desc",
+   "search": [
+    "description",
+    "category"
+   ],
+   "columns": {
+    "spent_at": {
+     "alias": "spent_on"
+    }
+   }
+  },
+  "payers": {
+   "table": "hms_payers",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ],
+   "columns": {
+    "contact_phone": {
+     "alias": "phone"
+    }
+   }
+  },
+  "members": {
+   "table": "hms_payer_members",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "scheme_name": {
+     "join": {
+      "via": "scheme_id",
+      "table": "hms_payer_schemes",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "preauth": {
+   "table": "hms_preauthorizations",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "claims": {
+   "table": "hms_claims",
+   "order": "created_at desc",
+   "search": [
+    "claim_no"
+   ],
+   "columns": {
+    "payer_name": {
+     "join": {
+      "via": "payer_id",
+      "table": "hms_payers",
+      "column": "name"
+     }
+    },
+    "amount": {
+     "alias": "claimed_amount"
+    }
+   }
+  },
+  "payer-invoices": {
+   "table": "hms_payer_invoices",
+   "order": "issued_at desc",
+   "search": [
+    "invoice_no"
+   ],
+   "columns": {
+    "payer_name": {
+     "join": {
+      "via": "payer_id",
+      "table": "hms_payers",
+      "column": "name"
+     }
+    },
+    "period": {
+     "expr": "{t}.period_from || ' - ' || {t}.period_to"
+    }
+   }
+  },
+  "stock": {
+   "table": "hms_medicines",
+   "order": "name",
+   "search": [
+    "name",
+    "category"
+   ],
+   "columns": {
+    "quantity": {
+     "expr": "coalesce((select sum(case when m.movement_type in ('in','return','adjust_up') then m.quantity else -m.quantity end) from hms_stock_movements m where m.medicine_id = {t}.id and m.is_voided = 0), 0)"
+    }
+   }
+  },
+  "low-stock": {
+   "table": "hms_medicines",
+   "order": "name",
+   "search": [
+    "name"
+   ],
+   "where": "coalesce((select sum(case when m.movement_type in ('in','return','adjust_up') then m.quantity else -m.quantity end) from hms_stock_movements m where m.medicine_id = {t}.id and m.is_voided = 0), 0) <= {t}.reorder_level",
+   "columns": {
+    "quantity": {
+     "expr": "coalesce((select sum(case when m.movement_type in ('in','return','adjust_up') then m.quantity else -m.quantity end) from hms_stock_movements m where m.medicine_id = {t}.id and m.is_voided = 0), 0)"
+    }
+   }
+  },
+  "expiring": {
+   "table": "hms_stock_batches",
+   "order": "expires_on",
+   "search": [
+    "batch_no"
+   ],
+   "columns": {
+    "medicine_name": {
+     "join": {
+      "via": "medicine_id",
+      "table": "hms_medicines",
+      "column": "name"
+     }
+    },
+    "quantity": {
+     "alias": "received_quantity"
+    }
+   }
+  },
+  "purchase-orders": {
+   "table": "hms_purchase_orders",
+   "order": "ordered_on desc",
+   "search": [
+    "po_no"
+   ],
+   "columns": {
+    "order_no": {
+     "alias": "po_no"
+    },
+    "total": {
+     "alias": "total_amount"
+    },
+    "vendor_name": {
+     "join": {
+      "via": "vendor_id",
+      "table": "hms_vendors",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "transfers": {
+   "table": "hms_stock_transfers",
+   "order": "requested_at desc",
+   "search": [
+    "transfer_no"
+   ],
+   "columns": {
+    "from_name": {
+     "join": {
+      "via": "from_location_id",
+      "table": "hms_stock_locations",
+      "column": "name"
+     }
+    },
+    "to_name": {
+     "join": {
+      "via": "to_location_id",
+      "table": "hms_stock_locations",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "stock-counts": {
+   "table": "hms_stock_counts",
+   "order": "created_at desc",
+   "columns": {
+    "location_name": {
+     "join": {
+      "via": "location_id",
+      "table": "hms_stock_locations",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "vendors": {
+   "table": "hms_vendors",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ]
+  },
+  "stores": {
+   "table": "hms_stock_locations",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ],
+   "columns": {
+    "kind": {
+     "alias": "location_type"
+    }
+   }
+  },
+  "accounts": {
+   "table": "hms_accounts",
+   "order": "code",
+   "search": [
+    "name",
+    "code"
+   ]
+  },
+  "journal": {
+   "table": "hms_journal_entries",
+   "order": "entry_date desc",
+   "search": [
+    "entry_no",
+    "memo"
+   ],
+   "columns": {
+    "amount": {
+     "alias": "total_debit"
+    },
+    "narration": {
+     "alias": "memo"
+    }
+   }
+  },
+  "vendor-bills": {
+   "table": "hms_vendor_bills",
+   "order": "created_at desc",
+   "columns": {
+    "vendor_name": {
+     "join": {
+      "via": "vendor_id",
+      "table": "hms_vendors",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "bank": {
+   "table": "hms_bank_transactions",
+   "order": "txn_date desc",
+   "search": [
+    "reference",
+    "payee"
+   ],
+   "columns": {
+    "narration": {
+     "alias": "memo"
+    },
+    "transacted_on": {
+     "alias": "txn_date"
+    },
+    "account_name": {
+     "join": {
+      "via": "account_id",
+      "table": "hms_accounts",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "inbox": {
+   "table": "hms_messages",
+   "order": "sent_at desc",
+   "search": [
+    "subject",
+    "from_name"
+   ],
+   "columns": {
+    "status": {
+     "expr": "case when exists (select 1 from hms_message_reads r where r.message_id = {t}.id and r.user_id = :user) then 'read' else 'unread' end"
+    }
+   }
+  },
+  "notices": {
+   "table": "hms_notices",
+   "order": "posted_at desc",
+   "search": [
+    "title"
+   ],
+   "columns": {
+    "audience": {
+     "alias": "audience_role"
+    }
+   }
+  },
+  "reminders": {
+   "table": "hms_reminders",
+   "order": "remind_at",
+   "search": [
+    "title"
+   ],
+   "columns": {
+    "note": {
+     "alias": "body"
+    },
+    "due_at": {
+     "alias": "remind_at"
+    },
+    "status": {
+     "expr": "case when {t}.done_at is null then 'open' else 'done' end"
+    }
+   }
+  },
+  "sms": {
+   "table": "hms_sms_messages",
+   "order": "queued_at desc",
+   "columns": {
+    "phone": {
+     "alias": "to_phone"
+    }
+   }
+  },
+  "approvals": {
+   "table": "hms_approval_requests",
+   "order": "created_at desc"
+  },
+  "grants": {
+   "table": "hms_access_grants",
+   "order": "granted_at desc",
+   "columns": {
+    "username": {
+     "join": {
+      "via": "user_id",
+      "table": "hms_users",
+      "column": "username"
+     }
+    }
+   }
+  },
+  "staff": {
+   "table": "hms_users",
+   "order": "full_name",
+   "search": [
+    "full_name",
+    "username"
+   ],
+   "columns": {
+    "roles": {
+     "expr": "(select group_concat(ur.role, ', ') from hms_user_roles ur where ur.user_id = {t}.id and ur.is_voided = 0)"
+    }
+   }
+  },
+  "branches": {
+   "table": "hms_branches",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ]
+  },
+  "assets": {
+   "table": "hms_assets",
+   "order": "created_at desc",
+   "search": [
+    "name"
+   ]
+  },
+  "icd10-codes": {
+   "table": "hms_icd10_codes",
+   "order": "code",
+   "search": [
+    "code",
+    "title"
+   ]
+  },
+  "diagnoses": {
+   "table": "hms_diagnoses",
+   "order": "created_at desc",
+   "search": [
+    "icd10_code",
+    "icd10_title"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "imaging-worklist": {
+   "table": "hms_imaging_orders",
+   "order": "requested_at",
+   "search": [
+    "study_name"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "imaging-orders": {
+   "table": "hms_imaging_orders",
+   "order": "requested_at desc",
+   "search": [
+    "study_name"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "imaging-modalities": {
+   "table": "hms_imaging_modalities",
+   "order": "code",
+   "search": [
+    "code"
+   ],
+   "columns": {
+    "name": {
+     "join": {
+      "via": "service_id",
+      "table": "hms_services",
+      "column": "name"
+     }
+    },
+    "price": {
+     "join": {
+      "via": "service_id",
+      "table": "hms_services",
+      "column": "price"
+     }
+    }
+   }
+  },
+  "anc-register": {
+   "table": "hms_pregnancies",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "patient_no": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "patient_no"
+     }
+    }
+   }
+  },
+  "anc-contacts": {
+   "table": "hms_anc_visits",
+   "order": "contact_date desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "deliveries": {
+   "table": "hms_deliveries",
+   "order": "delivered_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "postnatal": {
+   "table": "hms_postnatal_visits",
+   "order": "contact_date desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "theatre-cases": {
+   "table": "hms_theatre_cases",
+   "order": "scheduled_start desc",
+   "search": [
+    "planned_procedure"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "theatre_name": {
+     "join": {
+      "via": "theatre_id",
+      "table": "hms_theatres",
+      "column": "name"
+     }
+    }
+   }
+  },
+  "theatre-theatres": {
+   "table": "hms_theatres",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ]
+  },
+  "operation-notes": {
+   "table": "hms_operation_notes",
+   "order": "written_at desc",
+   "columns": {
+    "patient_name": {
+     "expr": "(select p.full_name from hms_theatre_cases c join hms_patients p on p.id = c.patient_id where c.id = {t}.case_id)"
+    },
+    "planned_procedure": {
+     "expr": "(select c.planned_procedure from hms_theatre_cases c where c.id = {t}.case_id)"
+    }
+   }
+  },
+  "blood-requests": {
+   "table": "hms_blood_requests",
+   "order": "created_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "blood-transfusions": {
+   "table": "hms_transfusions",
+   "order": "issued_at desc",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "unit_no": {
+     "join": {
+      "via": "unit_id",
+      "table": "hms_blood_units",
+      "column": "unit_no"
+     }
+    },
+    "component": {
+     "join": {
+      "via": "unit_id",
+      "table": "hms_blood_units",
+      "column": "component"
+     }
+    }
+   }
+  },
+  "blood-reactions": {
+   "table": "hms_transfusion_reactions",
+   "order": "reported_at desc"
+  },
+  "blood-crossmatches": {
+   "table": "hms_crossmatches",
+   "order": "crossmatched_at desc",
+   "columns": {
+    "unit_no": {
+     "join": {
+      "via": "unit_id",
+      "table": "hms_blood_units",
+      "column": "unit_no"
+     }
+    },
+    "component": {
+     "join": {
+      "via": "unit_id",
+      "table": "hms_blood_units",
+      "column": "component"
+     }
+    }
+   }
+  },
+  "blood-units": {
+   "table": "hms_blood_units",
+   "order": "expires_on",
+   "search": [
+    "unit_no"
+   ]
+  },
+  "blood-donations": {
+   "table": "hms_blood_donations",
+   "order": "collected_at desc",
+   "columns": {
+    "donor_name": {
+     "join": {
+      "via": "donor_id",
+      "table": "hms_blood_donors",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "blood-donors": {
+   "table": "hms_blood_donors",
+   "order": "full_name",
+   "search": [
+    "full_name",
+    "donor_no",
+    "phone"
+   ]
+  },
+  "blood-prices": {
+   "table": "hms_blood_component_prices",
+   "order": "component",
+   "columns": {
+    "label": {
+     "alias": "component"
+    },
+    "price": {
+     "join": {
+      "via": "service_id",
+      "table": "hms_services",
+      "column": "price"
+     }
+    }
+   }
+  },
+  "momo-collections": {
+   "table": "hms_momo_transactions",
+   "order": "initiated_at desc",
+   "search": [
+    "our_reference",
+    "payer_phone"
+   ],
+   "columns": {
+    "provider_name": {
+     "join": {
+      "via": "provider_id",
+      "table": "hms_momo_providers",
+      "column": "display_name"
+     }
+    }
+   }
+  },
+  "momo-providers": {
+   "table": "hms_momo_providers",
+   "order": "display_name"
+  },
+  "dhis2-returns": {
+   "table": "hms_dhis2_reports",
+   "order": "generated_at desc",
+   "search": [
+    "dataset_name",
+    "period"
+   ],
+   "columns": {
+    "status_label": {
+     "alias": "status"
+    }
+   }
+  },
+  "dhis2-datasets": {
+   "table": "hms_dhis2_datasets",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ]
+  },
+  "handover": {
+   "table": "hms_nursing_rounds",
+   "order": "rounded_at desc",
+   "where": "{t}.is_handover = 1",
+   "search": [
+    "handover_notes"
+   ]
+  },
+  "payer-balances": {
+   "table": "hms_payers",
+   "order": "name",
+   "search": [
+    "name",
+    "code"
+   ],
+   "where": "exists (select 1 from hms_payer_invoices i where i.payer_id = {t}.id and i.is_voided = 0)",
+   "columns": {
+    "payer_name": {
+     "alias": "name"
+    },
+    "invoiced": {
+     "expr": "coalesce((select sum(i.total_amount) from hms_payer_invoices i where i.payer_id = {t}.id and i.is_voided = 0), 0)"
+    },
+    "paid": {
+     "expr": "coalesce((select sum(i.paid_amount) from hms_payer_invoices i where i.payer_id = {t}.id and i.is_voided = 0), 0)"
+    },
+    "balance": {
+     "expr": "coalesce((select sum(i.total_amount - i.paid_amount) from hms_payer_invoices i where i.payer_id = {t}.id and i.is_voided = 0), 0)"
+    }
+   }
+  },
+  "trial-balance": {
+   "table": "hms_accounts",
+   "order": "code",
+   "search": [
+    "name",
+    "code"
+   ],
+   "columns": {
+    "balance": {
+     "expr": "coalesce((select sum(l.debit - l.credit) from hms_journal_lines l where l.account_id = {t}.id and l.is_voided = 0), 0) + coalesce({t}.opening_balance, 0)"
+    }
+   }
+  }
+ },
+ "details": {
+  "gate-pass": {
+   "table": "hms_visits",
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    },
+    "patient_no": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "patient_no"
+     }
+    }
+   }
+  },
+  "receipt": {
+   "table": "hms_payments",
+   "columns": {
+    "bill_no": {
+     "join": {
+      "via": "bill_id",
+      "table": "hms_bills",
+      "column": "bill_no"
+     }
+    },
+    "patient_name": {
+     "join": {
+      "via": "bill_id",
+      "table": "hms_bills",
+      "column": "patient_name"
+     }
+    }
+   }
+  }
+ },
+ "action_tables": {
+  "till": "hms_shifts",
+  "settings": "hms_settings",
+  "dhis2-connection": "hms_dhis2_connections"
+ },
+ "panels": {
+  "patients.allergies": {
+   "table": "hms_patient_allergies",
+   "parent": "patient_id",
+   "order": "noted_at desc"
+  },
+  "patients.history": {
+   "table": "hms_visits",
+   "parent": "patient_id",
+   "order": "created_at desc",
+   "columns": {
+    "visit_type": {
+     "alias": "type"
+    },
+    "started_at": {
+     "alias": "created_at"
+    }
+   }
+  },
+  "visits.screenings": {
+   "table": "hms_screenings",
+   "parent": "visit_id",
+   "order": "screened_at desc",
+   "columns": {
+    "kind": {
+     "alias": "screening_type"
+    },
+    "result": {
+     "alias": "outcome"
+    },
+    "recorded_at": {
+     "alias": "screened_at"
+    }
+   }
+  },
+  "admissions.rounds": {
+   "table": "hms_nursing_rounds",
+   "parent": "admission_id",
+   "order": "rounded_at desc",
+   "columns": {
+    "recorded_at": {
+     "alias": "rounded_at"
+    },
+    "recorded_by_name": {
+     "join": {
+      "via": "rounded_by",
+      "table": "hms_users",
+      "column": "full_name"
+     }
+    },
+    "notes": {
+     "alias": "observations"
+    }
+   }
+  },
+  "admissions.drug-balances": {
+   "table": "hms_medication_administrations",
+   "parent": "admission_id",
+   "order": "due_at desc",
+   "omit": [
+    "ordered",
+    "given",
+    "remaining"
+   ]
+  },
+  "medicines.price-history": {
+   "table": "hms_price_history",
+   "parent": "item_id",
+   "order": "changed_at desc",
+   "where": "catalog = 'medicine'",
+   "columns": {
+    "changed_by_name": {
+     "join": {
+      "via": "changed_by",
+      "table": "hms_users",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "medicines.batches": {
+   "table": "hms_stock_batches",
+   "parent": "medicine_id",
+   "order": "expires_on asc",
+   "columns": {
+    "store_name": {
+     "join": {
+      "via": "location_id",
+      "table": "hms_stock_locations",
+      "column": "name"
+     }
+    },
+    "quantity": {
+     "alias": "received_quantity"
+    }
+   }
+  },
+  "catalog-medicines.price-history": {
+   "table": "hms_price_history",
+   "parent": "item_id",
+   "order": "changed_at desc",
+   "where": "catalog = 'medicine'",
+   "columns": {
+    "changed_by_name": {
+     "join": {
+      "via": "changed_by",
+      "table": "hms_users",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "catalog-medicines.batches": {
+   "table": "hms_stock_batches",
+   "parent": "medicine_id",
+   "order": "expires_on asc",
+   "columns": {
+    "store_name": {
+     "join": {
+      "via": "location_id",
+      "table": "hms_stock_locations",
+      "column": "name"
+     }
+    },
+    "quantity": {
+     "alias": "received_quantity"
+    }
+   }
+  },
+  "theatre-cases.counts": {
+   "table": "hms_theatre_counts",
+   "parent": "case_id",
+   "order": "counted_at desc"
+  },
+  "theatre-cases.consents": {
+   "table": "hms_theatre_consents",
+   "parent": "case_id",
+   "order": "consented_at desc"
+  },
+  "theatre-cases.checklists": {
+   "table": "hms_theatre_checklists",
+   "parent": "case_id",
+   "order": "completed_at desc"
+  },
+  "theatre-cases.unreconciled-counts": {
+   "table": "hms_theatre_counts",
+   "parent": "case_id",
+   "order": "counted_at desc",
+   "where": "count_before <> count_after"
+  },
+  "theatre-cases.operation-note": {
+   "table": "hms_operation_notes",
+   "parent": "case_id",
+   "order": "written_at desc"
+  },
+  "visits.bill": {
+   "table": "hms_bills",
+   "parent": "visit_id",
+   "order": "created_at desc"
+  }
+ }
+}

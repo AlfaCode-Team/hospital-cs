@@ -1,0 +1,47 @@
+name: Feature request
+description: Something the node should do and does not.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This node administers nothing — by design.** There is no action here
+        to create a user, change a password, assign a role, unlock an account
+        or manage a branch. Each of those belongs to the cloud, and a test
+        fails if one appears. A request for one of them will be closed, not
+        because it is a bad idea but because it is the wrong half of the system.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: >-
+        What cannot be done today, and who is stuck. Describe the situation in
+        the clinic, not the feature you have in mind.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you think should happen
+    validations:
+      required: true
+
+  - type: textarea
+    id: cloud
+    attributes:
+      label: Does the cloud already do this?
+      description: >-
+        If the PHP cloud has it, say where — the screen or the endpoint. The
+        node's console is generated from the cloud's own declarations, so
+        "the cloud has it" usually changes the answer completely.
+
+  - type: textarea
+    id: offline
+    attributes:
+      label: What should it do with no network?
+      description: >-
+        The one requirement that shaped this project is that the link can be
+        down for a week and the hospital keeps trading. Anything that needs the
+        cloud to work needs an answer for the week it is not there.

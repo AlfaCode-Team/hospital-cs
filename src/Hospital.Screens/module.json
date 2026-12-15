@@ -1,0 +1,41 @@
+{
+  "name": "screens",
+  "version": "1.0.0",
+  "solves": "hospital.screens",
+  "requires": [],
+  "exposes": [
+    "IScreenService"
+  ],
+  "emits": [],
+  "ports": [
+    "IDatabasePort",
+    "IClockPort"
+  ],
+  "actions": [
+    {
+      "name": "screens.nav",
+      "handler": "ScreenController@Nav",
+      "description": "The sidebar this person gets — only the screens their roles may open."
+    },
+    {
+      "name": "screens.list",
+      "handler": "ScreenController@List",
+      "description": "One page of one list screen, scoped to this branch."
+    },
+    {
+      "name": "screens.detail",
+      "handler": "ScreenController@Detail",
+      "description": "One record, with the panels this person may see."
+    },
+    {
+      "name": "screens.form",
+      "handler": "ScreenController@Form",
+      "description": "The fields one action asks for, as the cloud declares them."
+    },
+    {
+      "name": "screens.write",
+      "handler": "ScreenController@Write",
+      "description": "Carry out one of the console's actions against this branch."
+    }
+  ]
+}

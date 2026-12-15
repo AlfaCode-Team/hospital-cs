@@ -1,0 +1,10 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/AlfaCode-Team/hospital-cs/security/advisories/new
+    about: >-
+      Never open a public issue for a security problem. Report it privately
+      here. Read SECURITY.md first — it lists what must never be attached.
+  - name: Question about contributing
+    url: https://github.com/AlfaCode-Team/hospital-cs/blob/main/CONTRIBUTING.md
+    about: How to build it, how to run the tests, and what a change has to clear.

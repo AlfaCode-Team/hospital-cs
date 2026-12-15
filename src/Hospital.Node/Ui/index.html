@@ -10,8 +10,14 @@
   A DATA-URI FAVICON, so a browser's automatic /favicon.ico request never
   happens. The alternative is a 404 in the node's log on every page load, which
   is noise in the one place an operator looks when something is actually wrong.
+
+  IT IS brand/mark.svg, INLINED. Square and #005499, the same two decisions as
+  the signed-in mark, the Windows .ico and the installer. It was a ROUNDED TEAL
+  square until the WinForms rewrite squared every other corner in this console
+  and left this one behind — the only curve and the only colour outside the
+  palette, in the one image a person sees before anything else loads.
 -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2315616d'/%3E%3Cpath d='M14 6h4v8h8v4h-8v8h-4v-8H6v-4h8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23005499'/%3E%3Cpath d='M14 6h4v8h8v4h-8v8h-4v-8H6v-4h8z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/ui/console.css">
 </head>
 <body>
@@ -34,7 +40,17 @@
   -->
   <form class="card signin-card" id="signin-form" autocomplete="on" novalidate>
     <div class="signin-mark" aria-hidden="true">+</div>
-    <h1>Hospital branch node</h1>
+
+    <!--
+      THE HOSPITAL AND THE BRANCH, NOT THE ARCHITECTURE. "Hospital branch node"
+      is what this program is to the people who build it; the person signing in
+      works at a named hospital, at one named branch, and seeing both is also
+      how they know they are at the right machine. Filled by the console from
+      the node's own settings once it has them; the fallback below is what
+      shows before the first reply and on a node that has never synced.
+    -->
+    <h1 id="signin-title">Hospital branch</h1>
+    <p class="signin-where" id="signin-where" hidden></p>
 
     <!--
       SAID BEFORE THEY TRY, not after it fails. Sign-in is the one thing on this
@@ -92,6 +108,19 @@
 
       <div class="topbar-end">
         <span class="whoami" id="whoami"></span>
+
+        <!--
+          THE SCHEME FOLLOWED prefers-color-scheme AND NOTHING ELSE, which is
+          the OPERATING SYSTEM's setting. On a shared reception machine that is
+          whatever the day shift left it on, and the night nurse could not
+          change it without an administrator. Three states, because "follow the
+          machine" has to stay reachable once somebody has overridden it.
+        -->
+        <button type="button" class="btn btn-quiet btn-small" id="theme-toggle"
+                aria-label="Colour scheme: following this machine">
+          <span id="theme-label" aria-hidden="true">Auto</span>
+        </button>
+
         <button type="button" class="btn btn-quiet" id="signout">Sign out</button>
       </div>
     </div>
@@ -108,12 +137,45 @@
     </div>
 
     <nav class="tabs" id="tabs" aria-label="Sections">
+      <!--
+        THE DRAWER HANDLE, and it is first because on a phone it is the way to
+        every screen that is not one of the four. It is hidden at 860px and up,
+        where the tree is simply always on screen.
+      -->
+      <button type="button" class="tab" id="side-open" aria-expanded="false"
+              aria-controls="side">&#9776; All screens</button>
       <button type="button" class="tab" data-view="queues" aria-current="page">Queues</button>
       <button type="button" class="tab" data-view="register">Register</button>
       <button type="button" class="tab" data-view="find">Find patient</button>
       <button type="button" class="tab" data-view="node">This node</button>
     </nav>
   </header>
+
+  <div class="shell">
+
+    <!--
+      THE DEPARTMENT TREE. Built from GET /api/hms/console/nav, which returns
+      only the screens this person's roles may open — so the tree is not a menu
+      with greyed-out items, it is the list of doors that will actually open.
+      A role with no blood bank does not learn there is one from here.
+    -->
+    <nav class="side" id="side" aria-label="All screens" hidden>
+      <div class="side-head">
+        <span class="side-title">All screens</span>
+        <button type="button" class="btn btn-quiet btn-small" id="side-close">Close</button>
+      </div>
+      <div id="side-tree"></div>
+    </nav>
+
+    <!--
+      THE DRAWER'S BACKDROP. In the markup rather than built on demand, so the
+      "every id the script reaches for is in the markup" test can see it — an id
+      created at runtime is exactly the one that is missing when it is needed.
+      It is a button so a press, a tap and the Escape-adjacent keyboard route
+      all close the tree.
+    -->
+    <button type="button" class="side-scrim" id="side-scrim"
+            aria-label="Close the screen list" hidden></button>
 
   <main class="main">
 
@@ -131,12 +193,23 @@
     <section class="view" id="view-register" hidden>
       <div class="view-head"><h2>Register a patient</h2></div>
 
-      <form class="card form" id="register-form" novalidate>
-        <div class="field">
+      <form class="card form form-wide" id="register-form" novalidate>
+        <div class="field form-full">
           <label for="fullName">Full name</label>
           <input id="fullName" name="fullName" type="text" autocomplete="off" required>
           <p class="field-error" id="fullName-error" hidden></p>
         </div>
+
+        <!--
+          ALREADY-REGISTERED PATIENTS WITH THIS NAME, looked up as soon as the
+          name is typed. This branch holds 9 patients of whom 5 are "Grace Atim"
+          and 3 are "Amina Nakato", identical on name, sex, age AND phone,
+          because nothing ever asked. A list the clerk can click beats a 422:
+          the commonest cause of a second record is not knowing the first exists.
+          role=status, so it is announced rather than navigated to.
+        -->
+        <div class="dupes form-full" id="dupe-warning" role="status"
+             aria-live="polite" hidden></div>
 
         <div class="field">
           <label for="sex">Sex</label>
@@ -190,7 +263,7 @@
           <input id="nationalId" name="nationalId" type="text" autocomplete="off">
         </div>
 
-        <div class="two">
+        <div class="two form-full">
           <div class="field">
             <label for="nextOfKinName">Next of kin <span class="opt">optional</span></label>
             <input id="nextOfKinName" name="nextOfKinName" type="text" autocomplete="off">
@@ -201,12 +274,12 @@
           </div>
         </div>
 
-        <div class="field">
+        <div class="field form-full">
           <label for="notes">Notes <span class="opt">optional</span></label>
           <textarea id="notes" name="notes" rows="2"></textarea>
         </div>
 
-        <div class="actions">
+        <div class="actions form-full">
           <button type="submit" class="btn btn-primary" id="register-button">Register patient</button>
           <button type="reset" class="btn btn-quiet">Clear</button>
         </div>
@@ -228,6 +301,14 @@
         <button type="submit" class="btn btn-primary">Search</button>
       </form>
 
+      <!--
+        WHO WAS SEEN HERE JUST NOW. The commonest search on a reception desk is
+        for somebody registered twenty minutes ago who has come back from the
+        lab, and typing a name that five other patients share is the slowest
+        possible way to reach them. Replaced by results as soon as a search
+        runs; shown again when the box is cleared.
+      -->
+      <div id="find-recent"></div>
       <div id="find-results"></div>
     </section>
 
@@ -271,7 +352,53 @@
       <div id="rejects-card"></div>
     </section>
 
+    <!--
+      ── Any list screen ──
+      ONE VIEW FOR SEVENTY-SIX SCREENS. They differ in what they list, not in
+      how a list behaves, and seventy-six hand-written views would be
+      seventy-six chances to forget the branch scope or the voided filter.
+      Everything here is filled from the server's answer.
+    -->
+    <section class="view" id="view-screen" hidden>
+      <div class="view-head">
+        <h2 id="screen-title">&nbsp;</h2>
+        <button type="button" class="btn btn-quiet" id="screen-refresh">Refresh</button>
+      </div>
+      <p class="screen-about" id="screen-about" hidden></p>
+      <div class="actions" id="screen-actions"></div>
+      <div class="search">
+        <label class="sr-only" for="screen-q">Search this list</label>
+        <input id="screen-q" type="search" autocomplete="off" placeholder="Search">
+        <button type="button" class="btn" id="screen-search">Search</button>
+      </div>
+      <div class="field-check">
+        <label for="screen-voided">
+          <input type="checkbox" id="screen-voided">
+          Show cancelled and corrected records
+        </label>
+      </div>
+      <div id="screen-body"></div>
+      <div class="pager" id="screen-pager" hidden>
+        <span class="count" id="screen-count"></span>
+        <button type="button" class="btn btn-small" id="screen-prev">Previous</button>
+        <button type="button" class="btn btn-small" id="screen-next">Next</button>
+      </div>
+      <p class="screen-omitted" id="screen-omitted" hidden></p>
+    </section>
+
+    <!-- ── Any one record ── -->
+    <section class="view" id="view-record" hidden>
+      <div class="crumb" id="record-crumb"></div>
+      <div class="view-head">
+        <h2 id="record-title">&nbsp;</h2>
+        <button type="button" class="btn btn-quiet" id="record-refresh">Refresh</button>
+      </div>
+      <div class="actions" id="record-actions"></div>
+      <div id="record-body"></div>
+    </section>
+
   </main>
+  </div>
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 </div>
@@ -594,6 +721,27 @@
   point is that it does not end mid-sentence while somebody is typing a
   patient's address. "Stay signed in" touches the session.
 -->
+<!--
+  ── Any declared form ──
+  ONE DIALOG FOR TWO HUNDRED AND FORTY-NINE ACTIONS. The cloud declares each
+  form's groups, fields, types and limits; this is drawn from that declaration
+  at the moment it is opened, so a field the cloud adds appears here without a
+  line of code — and a field it marks required is required here too, which is
+  what stops a clerk filling a form and meeting a database error.
+-->
+<dialog id="form-dialog" class="dialog">
+  <h3 id="form-title">&nbsp;</h3>
+  <p class="dialog-sub" id="form-sub" hidden></p>
+  <form id="form-form" novalidate>
+    <div id="form-body"></div>
+    <div class="notice" id="form-notice" hidden></div>
+    <div class="actions">
+      <button type="submit" class="btn btn-primary" id="form-submit">Save</button>
+      <button type="button" class="btn btn-quiet" id="form-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="idle-dialog" class="dialog">
   <form method="dialog">
     <h3>Still there?</h3>

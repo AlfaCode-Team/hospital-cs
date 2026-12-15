@@ -1,0 +1,80 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+
+  <!--
+    PINNED TO 6.0.2, NOT THE NEWEST. 7.0.1 is out; the three packages this needs
+    all publish it. The reason to stay is that nothing here can be tested on the
+    machine it is written on — WiX refuses to produce an MSI anywhere but
+    Windows — so the version that moves is the one whose breaking changes would
+    be discovered by a clinic. Move it deliberately, with a test install behind
+    it, not as housekeeping.
+  -->
+
+  <PropertyGroup>
+    <OutputName>HospitalNode</OutputName>
+    <OutputType>Package</OutputType>
+
+    <!--
+      x64 ONLY, AND THE arm64 MSI IS DELIBERATELY NOT BUILT.
+
+      WiX picks its architecture from this (wix.targets line 174: unset means
+      x86, which would refuse to install into ProgramFiles64Folder). An arm64
+      package would need its own build, and the Util extension it uses carries
+      a different custom-action binary per architecture, so it is a second
+      untested artefact for a machine no clinic in this deployment has.
+      Windows on ARM runs the x64 node under emulation; the arm64 zip is there
+      for anyone who would rather not.
+    -->
+    <InstallerPlatform>x64</InstallerPlatform>
+
+    <!--
+      THE PAYLOAD IS A PUBLISH OUTPUT, NOT A PROJECT REFERENCE. Referencing
+      Hospital.Node.csproj from here would hand WiX the framework-dependent
+      build: the one that needs a .NET runtime installed, which is exactly what
+      a clinic PC does not have. The release workflow publishes self-contained
+      first and points this at the folder.
+    -->
+    <PublishFolder Condition="'$(PublishFolder)' == ''">$(MSBuildThisFileDirectory)..\..\publish\win-x64</PublishFolder>
+
+    <!-- Overridden by CI from the tag. See the version rules in README.md. -->
+    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+
+    <!--
+      BOTH of these have to be listed. DefineConstants is the ONLY bridge
+      between an MSBuild property and the WiX preprocessor: declaring <Version>
+      above makes it an MSBuild property and nothing more, and Package.wxs
+      reading $(Version) then fails the build with WIX0150, undefined
+      preprocessor variable. That is not theoretical - it is how the first
+      Windows CI run ended. Add a $(…) to a .wxs file and add it here too.
+    -->
+    <DefineConstants>PublishFolder=$(PublishFolder);Version=$(Version)</DefineConstants>
+    <!--
+      THE THREE SUPPRESSED ICEs, AND WHY EACH ONE IS NOISE RATHER THAN A BUG.
+      ICE03 is NOT here: it caught a real 405-character command line, and that
+      was fixed rather than silenced.
+
+      ICE61 - MajorUpgrade AllowSameVersionUpgrades is deliberate; ICE61 objects
+              to the same-version range on principle.
+      ICE38 - "Component ConsoleShortcut installs to user profile, KeyPath must
+              fall under HKCU." The shortcut is in ProgramMenuFolder, and under
+              Scope="perMachine" (ALLUSERS=1) Windows Installer redirects that
+              to the ALL-USERS Start menu, where an HKLM key path is the correct
+              one. ICE38 is a static check and cannot see the redirect. Giving
+              it what it asks for would make a per-machine install's key path
+              per-user, which is worse: repair and removal would then depend on
+              whichever account happened to install it. NOT VERIFIED BY AN
+              INSTALL - nothing here has been installed on a Windows machine.
+      ICE60 - a file in the publish output has no Language. The payload is
+              harvested wholesale from a self-contained .NET publish, which is
+              full of native libraries with no language resource, and ICE60 is
+              about file versioning for patching - which this installer does not
+              do; it ships whole versions and upgrades by MajorUpgrade.
+    -->
+    <SuppressIces>ICE61;ICE38;ICE60</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="6.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="6.0.2" />
+  </ItemGroup>
+
+</Project>

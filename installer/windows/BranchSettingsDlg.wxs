@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!--
+    ════════════════════════════════════════════════════════════════════════
+    THE ONE PAGE THAT MAKES THIS INSTALLER WORTH BUILDING.
+
+    Without it the MSI copies files and registers a service that refuses to
+    start, and the person at the clinic is told to open a text editor in
+    Program Files. Everything on this page is a setting the node cannot
+    invent: which branch this machine is, and where its cloud is.
+
+    THE FRAME IS WixUI's OWN, COPIED EXACTLY. 370x270 dialog units, banner at
+    0,0 370x44, lines at y=44 and y=234, Back/Next/Cancel at y=243 and x=180,
+    236, 304. Those numbers are not a style choice — they are what every other
+    page in the sequence uses, and being two units out is visible as a jump
+    when a person clicks Next.
+
+    IT IS SPLICED IN BY ORDER, NOT BY REPLACEMENT. WixUI_InstallDir sends
+    InstallDirDlg/Next to VerifyReadyDlg at Order 4; the publishes at the foot
+    of this file restate that at Order 5 pointing here instead, which is the
+    supported way to extend a stock dialog set without forking it.
+    ════════════════════════════════════════════════════════════════════════
+  -->
+
+  <Fragment>
+    <UI>
+      <Dialog Id="BranchSettingsDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="373" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="373" Height="0" />
+
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="230" Height="15"
+                 Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Which branch is this?" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="The cloud issued these when the branch was created." />
+
+        <!--
+          THE BRANCH ID IS THE ONLY ONE WITHOUT A SENSIBLE DEFAULT, and getting
+          it wrong is not a typo that shows up as an error: the node starts,
+          serves, syncs, and files this clinic's patients under another one.
+          Hence the wording, and hence Next being dead until it is filled in.
+        -->
+        <!--
+          NO NoPrefix ON A LABEL THAT CARRIES AN ACCELERATOR. NoPrefix tells
+          MSI to draw the ampersand as a literal character instead of
+          underlining the next letter, so "&amp;Branch id" renders as
+          "&Branch id" and the keyboard shortcut does not exist. WixUI's own
+          dialogs set it on Title and Description, which contain no ampersand -
+          copying the attribute along with the geometry is how it got here.
+          Title, Description and PortNote keep it for that reason.
+        -->
+        <Control Id="BranchIdLabel" Type="Text" X="20" Y="55" Width="320" Height="10"
+                 Transparent="yes" Text="&amp;Branch id (required)" />
+        <Control Id="BranchIdEdit" Type="Edit" X="20" Y="66" Width="320" Height="18"
+                 Property="HMS_BRANCH_ID" Indirect="no" />
+
+        <Control Id="BranchCodeLabel" Type="Text" X="20" Y="90" Width="320" Height="10"
+                 Transparent="yes"
+                 Text="Branch &amp;code — the short one, used in patient numbers" />
+        <Control Id="BranchCodeEdit" Type="Edit" X="20" Y="101" Width="100" Height="18"
+                 Property="HMS_BRANCH_CODE" Indirect="no" />
+
+        <Control Id="PeerLabel" Type="Text" X="20" Y="125" Width="320" Height="10"
+                 Transparent="yes" Text="Cloud &amp;address (production is already filled in)" />
+        <Control Id="PeerEdit" Type="Edit" X="20" Y="136" Width="320" Height="18"
+                 Property="HMS_SYNC_PEER_URL" Indirect="no" />
+
+        <!--
+          Password="yes" is the only thing standing between this key and the
+          shoulder of whoever is watching the install. The property itself is
+          declared Hidden in Package.wxs, which is what keeps it out of a log.
+        -->
+        <Control Id="KeyLabel" Type="Text" X="20" Y="160" Width="320" Height="10"
+                 Transparent="yes" Text="&amp;Sync key for this branch" />
+        <Control Id="KeyEdit" Type="Edit" X="20" Y="171" Width="320" Height="18"
+                 Property="HMS_SYNC_KEY" Password="yes" Indirect="no" />
+
+        <Control Id="PortLabel" Type="Text" X="20" Y="195" Width="320" Height="10"
+                 Transparent="yes" Text="Console &amp;port on this machine" />
+        <Control Id="PortEdit" Type="Edit" X="20" Y="206" Width="60" Height="18"
+                 Property="HMS_HTTP_PORT" Indirect="no" />
+        <Control Id="PortNote" Type="Text" X="90" Y="209" Width="250" Height="20"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="Reachable from this machine only, unless you change that later." />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17"
+                 Default="yes" Text="!(loc.WixUINext)"
+                 DisableCondition="HMS_BRANCH_ID = &quot;&quot;"
+                 EnableCondition="HMS_BRANCH_ID &lt;&gt; &quot;&quot;" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+
+      </Dialog>
+
+      <!-- Order 5 beats WixUI_InstallDir's own Order 4. See the note above. -->
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog"
+               Value="BranchSettingsDlg" Order="5"
+               Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot;" />
+
+      <Publish Dialog="BranchSettingsDlg" Control="Back" Event="NewDialog"
+               Value="InstallDirDlg" Order="1" />
+      <Publish Dialog="BranchSettingsDlg" Control="Next" Event="NewDialog"
+               Value="VerifyReadyDlg" Order="1" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog"
+               Value="BranchSettingsDlg" Order="5" Condition="NOT Installed" />
+    </UI>
+  </Fragment>
+</Wix>

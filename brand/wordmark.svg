@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  THE MARK WITH ITS NAME, for the installer's welcome panel and the README.
+  Segoe UI is named first because this is drawn for Windows; the fallbacks are
+  there so it renders on the machine that BUILDS it, which is not a Windows one.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" width="520" height="120" role="img" aria-label="HKM Hospital — branch node">
+  <rect x="0" y="12" width="96" height="96" fill="#005499"/>
+  <path d="M42 30h12v24h24v12h-24v24h-12v-24h-24v-12h24z" fill="#ffffff"/>
+  <text x="124" y="60" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="34" font-weight="600" fill="#000000">HKM Hospital</text>
+  <text x="124" y="92" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="21" fill="#2b2b2b">Branch node</text>
+</svg>

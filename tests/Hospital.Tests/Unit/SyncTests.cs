@@ -155,6 +155,54 @@ public static class SyncTests
             Assert.Equal("A branch's newer name", await fixture.ValueOfAsync("hms_medicines", "med-1", "name"));
         });
 
+        tests.Add("sync", "a row that arrived is never sent straight back", async () =>
+        {
+            // THE ECHO, and this is the test that would have caught it.
+            //
+            // Applying an incoming row used to stamp it with a fresh local
+            // revision, which is precisely what ChangesSinceAsync selects on. So
+            // every row pulled from the cloud joined the next push, the cloud
+            // restamped it and sent it down again, and the two sides traded the
+            // same rows for ever. Measured against a live cloud before the fix:
+            // five exchanges, 161 pushed and 161 pulled each time, nothing
+            // changed in the hospital, and `pendingRecords` stuck at 161 so the
+            // console could never report an honest queue.
+            //
+            // Asserting the revision alone would be asserting the mechanism. The
+            // assertion that matters is the BEHAVIOUR: ask for everything this
+            // node owes, from the very beginning, and the row is not in it.
+            await using var fixture = await Fixture.CreateAsync();
+
+            var repository = new SyncRepository(fixture.Database);
+            var stamp = WriteStamp.Of(fixture.BranchId, null, "sync", At("2026-04-04 00:00:00"), 42);
+
+            var arrived = await repository.ApplyIncomingAsync(
+                "hms_medicines",
+                Incoming("med-from-cloud", "2026-04-04 00:00:00", ("name", "Paracetamol"), ("unit", "tab")),
+                stamp,
+                fromCloud: true);
+
+            Assert.Equal(ApplyOutcome.Inserted, arrived);
+
+            var owed = await repository.ChangesSinceAsync(fixture.BranchId, sinceRev: 0, limit: 100);
+
+            Assert.False(
+                owed.Rows.TryGetValue("hms_medicines", out var rows) && rows.Count > 0,
+                "A row pulled from the cloud was queued to be pushed straight back to it.");
+
+            // AND IT STILL LEAVES WHEN SOMEBODY HERE CHANGES IT. The fix must not
+            // turn into "rows from the cloud can never be edited at a branch":
+            // an ordinary local write stamps a real revision and queues it.
+            await fixture.SeedAsync("hms_medicines", "med-from-cloud", 43, "2026-05-05 00:00:00",
+                ("name", "Paracetamol, re-priced here"), ("unit", "tab"));
+
+            var afterLocalEdit = await repository.ChangesSinceAsync(fixture.BranchId, sinceRev: 0, limit: 100);
+
+            Assert.True(
+                afterLocalEdit.Rows.TryGetValue("hms_medicines", out var edited) && edited.Count == 1,
+                "A row edited on this node after arriving from the cloud was not queued to be pushed.");
+        });
+
         tests.Add("sync", "a transactional row is never settled by a timestamp", async () =>
         {
             // SYNC-6: "Transactional data is written only by its own branch, so
@@ -180,14 +228,22 @@ public static class SyncTests
             Assert.Equal("paid", await fixture.ValueOfAsync("hms_bills", "bill-1", "status"));
         });
 
-        tests.Add("sync", "an incoming row is stamped with THIS branch's revision", async () =>
+        tests.Add("sync", "the sender's revision is never stored", async () =>
         {
-            // A pulled row must be invisible to the next PUSH. Keeping the
-            // cloud's `rev` would put a row the cloud just sent back in the
-            // branch's own outbound page — and since the two counters are
-            // unrelated numbers, a cloud revision of 9000 arriving at a branch on
-            // revision 12 would also carry `pushed_through` past everything the
-            // branch had not sent yet.
+            // A pulled row must be invisible to the next PUSH, and this test had
+            // the right reason and the wrong number. Keeping the cloud's `rev`
+            // would put a row the cloud just sent back in the branch's own
+            // outbound page — and since the two counters are unrelated numbers, a
+            // cloud revision of 9000 arriving at a branch on revision 12 would
+            // also carry `pushed_through` past everything the branch had not sent
+            // yet. All still true.
+            //
+            // What it then asserted was that the row takes a fresh LOCAL
+            // revision, and that is the echo: a fresh local revision is above
+            // pushed_through by construction, so the row went back up on the very
+            // next exchange. Nought is the answer — "in no outbound batch, and
+            // owed to nobody" — and the behavioural half of this is pinned in
+            // "a row that arrived is never sent straight back" above.
             await using var fixture = await Fixture.CreateAsync();
 
             var repository = new SyncRepository(fixture.Database);
@@ -199,7 +255,7 @@ public static class SyncTests
                 stamp,
                 fromCloud: true);
 
-            Assert.Equal(42L, await fixture.RevOfAsync("hms_medicines", "med-9"));
+            Assert.Equal(0L, await fixture.RevOfAsync("hms_medicines", "med-9"));
         });
 
         tests.Add("sync", "applying the same row twice changes nothing the second time", async () =>
@@ -330,7 +386,13 @@ public static class SyncTests
                 all.ToList().IndexOf("hms_medicines") < all.ToList().IndexOf("hms_patients"),
                 "Shared setup data comes before anything transactional.");
 
-            Assert.Equal(76, all.Count);
+            // A TRIPWIRE, NOT A TRUTH. The real requirement is that this list
+            // equals the cloud's, and nothing here can check that — the number
+            // is here so that regenerating the catalogue is a deliberate act
+            // with a test to update, rather than a silent change to what
+            // crosses the wire. It went 76 -> 106 on 2026-12-15 when the seven
+            // December department modules were taken on.
+            Assert.Equal(106, all.Count);
         });
     }
 

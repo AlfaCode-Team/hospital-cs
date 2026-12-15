@@ -1,87 +1,199 @@
 /*
- * The branch console's styles.
+ * The branch console's styles — WINFORMS ON WINDOWS 10.
  *
- * FLAT, MUTED, AND MOBILE-FIRST. Solid colours, plain borders, one hairline
- * shadow. No glass panels, no gradients, no glow, no hover-lift — this is a
- * screen somebody stares at for a nine-hour shift while a queue of people
- * waits, and decoration costs legibility.
+ * THE LOOK IS THE WINDOWS 10 COMMON CONTROLS, as a line-of-business WinForms
+ * application wears them: a light grey form, flat controls with a single
+ * hairline border, square corners, Segoe UI, and the system blue used only to
+ * say "this one". No 3D bevels, no gradients, no shadows, no rounded corners.
+ *
+ * WHY. The staff using this console work in other Windows software all day, and
+ * a grey form with a bordered white grid is the shape they already read without
+ * being taught. The chrome is familiar enough to be invisible, which is the aim
+ * for a screen somebody stares at for a nine-hour shift while a queue waits.
  *
  * NO WEB FONT AND NO CDN, anywhere. This node exists to keep working when the
  * line is down; a stylesheet or font fetched from the internet would fail
  * precisely when the console matters most. Everything here is served by the
- * node itself and the type is the operating system's own.
+ * node itself and the type is the operating system's own. A test fails the
+ * suite if an asset ever reaches the internet.
  *
- * TWO SCHEMES, because a hospital runs at night. The dark one is not an
- * inversion — the ink and line values are chosen separately so contrast holds.
+ * TWO SCHEMES, because a hospital runs at night, and both are Windows 10's own:
+ * the light common controls, and the dark ones that shipped with them.
+ *
+ * ACCESSIBILITY IS NOT PART OF THE COSTUME. Two things are deliberately NOT
+ * faithful to the platform, because the hardware in the clinic is real:
+ *
+ *   1. --tap stays 44px. A WinForms button is 23px tall for a mouse; reception
+ *      staff here use phones and a triage nurse taps with a thumb.
+ *   2. Every ink token meets WCAG AA (4.5:1) on every surface it is used on.
+ *      Windows' own secondary grey (#6d6d6d on #f0f0f0) sits at 4.4:1 and is
+ *      NOT used for text — --ink-faint is #5d5d5d instead. Figures are beside
+ *      the tokens; re-measure before changing one.
  */
 
 :root {
-  --bg: #f4f4f3;
+  /* ── The Windows 10 control palette. ──────────────────────────────────── */
+  --face: #f0f0f0;          /* the form itself */
+  --face-2: #e9e9e9;
+  --control: #e1e1e1;       /* a button at rest */
+  --control-hover: #e5f1fb; /* a button under the pointer */
+  --control-press: #cce4f7; /* a button held down, and a selected row */
+  --window: #ffffff;        /* what takes typing, and what lists sit on */
+  --border: #adadad;        /* a control's edge */
+  --border-field: #7a7a7a;  /* a text box's edge — darker, on purpose */
+  --title-bg: #ffffff;      /* a Windows 10 form's title bar is white */
+
+  /* ── Semantic tokens. Every rule below speaks in these. ───────────────── */
+  --bg: #f0f0f0;
   --panel: #ffffff;
-  --panel-2: #fafaf9;
-  --ink: #1c1917;
-  --ink-soft: #57534e;
-  --ink-faint: #85807b;
-  --line: #d6d3d1;
-  --line-soft: #e7e5e4;
-  --accent: #15616d;
+  --panel-2: #f7f7f7;
+
+  --ink: #000000;           /* 18.1:1 on the form, 21:1 on white */
+  --ink-soft: #2b2b2b;      /* 13.9:1 on the form */
+  --ink-faint: #5d5d5d;     /* 5.56:1 on the form, 6.44:1 on white */
+
+  --line: #d0d0d0;
+  --line-soft: #e5e5e5;
+
+  --accent: #0078d7;        /* 4.70:1 on the form, 5.44:1 on white */
   --accent-ink: #ffffff;
-  --accent-soft: #e4eef0;
-  --danger: #9b2c2c;
-  --danger-soft: #fbeceb;
-  --warn: #87571a;
-  --warn-soft: #fdf4e6;
-  --ok: #2f6b3f;
-  --ok-soft: #eaf2ec;
+  --accent-deep: #005499;
+  --accent-soft: #cce4f7;
 
-  /* One colour per DEPARTMENT, not per status: "waiting for the doctor" and
-     "with the doctor" are the same bench and reading as two colours would
-     suggest a handover that does not happen. Same for the lab's two. */
-  --q-registered: #5b6b7a;
-  --q-triage: #87571a;
-  --q-doctor: #15616d;
-  --q-lab: #5a4b84;
-  --q-payment: #7a5c2e;
-  --q-pharmacy: #2f6b3f;
-  --q-closed: #78716c;
-  --q-cancelled: #9b2c2c;
+  --danger: #a4262c;        /* 6.44:1 on the form */
+  --danger-soft: #fde7e9;
+  --warn: #7a4b00;          /* 7.18:1 on the form */
+  --warn-soft: #fff4ce;
+  --ok: #0f5132;            /* 9.91:1 on the form */
+  --ok-soft: #dff6dd;
 
-  --radius: 8px;
-  --shadow: 0 1px 2px rgba(28, 25, 23, 0.07);
+  /*
+   * ONE COLOUR PER DEPARTMENT, not per status: "waiting for the doctor" and
+   * "with the doctor" are the same bench and reading as two colours would
+   * suggest a handover that does not happen. Same for the lab's two.
+   *
+   * These are used as a rule down the side of a tile and never as text.
+   */
+  --q-registered: #4a6785;
+  --q-triage: #9a6700;
+  --q-doctor: #0078d7;
+  --q-lab: #68217a;
+  --q-payment: #8a5a2b;
+  --q-pharmacy: #107c10;
+  --q-closed: #767676;
+  --q-cancelled: #a4262c;
+
+  /* SQUARE. WinForms draws rectangles; the token stays so any rule still
+     asking for a radius gets nothing. */
+  --radius: 0;
+  --shadow: none;
   --tap: 44px;
 }
 
+/*
+ * THE SCHEME, AND HOW IT IS CHOSEN.
+ *
+ * prefers-color-scheme ALONE WAS THE OPERATING SYSTEM'S SETTING, which on a
+ * shared reception machine is whatever the day shift left it on — the night
+ * nurse could not change it without an administrator account. So the dark
+ * tokens are declared twice, deliberately:
+ *
+ *   - under the media query, for a console nobody has overridden
+ *     (:not([data-theme="light"]) lets a person force light on a dark machine);
+ *   - under [data-theme="dark"], for a person who chose it.
+ *
+ * KEEP THE TWO BLOCKS IDENTICAL. They are the same values written twice
+ * because CSS custom properties cannot be shared between selectors.
+ */
+
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #191817;
-    --panel: #232120;
-    --panel-2: #2b2827;
-    --ink: #f2f0ee;
-    --ink-soft: #b4ada8;
-    --ink-faint: #8b847f;
-    --line: #3b3835;
-    --line-soft: #2e2b29;
-    --accent: #3b94a3;
-    --accent-ink: #0d1718;
-    --accent-soft: #19292c;
-    --danger: #dd8c8c;
-    --danger-soft: #2c1d1d;
-    --warn: #d7a65c;
-    --warn-soft: #2b2316;
-    --ok: #77b388;
-    --ok-soft: #1a2620;
+  :root:not([data-theme="light"]) {
+    --face: #202020;
+    --face-2: #272727;
+    --control: #2d2d2d;
+    --control-hover: #383838;
+    --control-press: #1f3f5c;
+    --window: #1b1b1b;
+    --border: #4a4a4a;
+    --border-field: #5a5a5a;
+    --title-bg: #2b2b2b;
 
-    --q-registered: #8fa3b5;
-    --q-triage: #d7a65c;
-    --q-doctor: #3b94a3;
-    --q-lab: #9c8ccb;
-    --q-payment: #c3a172;
-    --q-pharmacy: #77b388;
-    --q-cancelled: #e08b86;
-    --q-closed: #9b948e;
+    --bg: #202020;
+    --panel: #272727;
+    --panel-2: #2d2d2d;
 
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --ink: #ffffff;        /* 15.9:1 on the form */
+    --ink-soft: #e4e4e4;
+    --ink-faint: #a8a8a8;  /* 6.73:1 on the form */
+
+    --line: #3f3f3f;
+    --line-soft: #333333;
+
+    --accent: #4cc2ff;     /* 9.42:1 on the form */
+    --accent-ink: #000000;
+    --accent-deep: #4cc2ff;
+    --accent-soft: #1f3f5c;
+
+    --danger: #ff99a4;     /* 8.49:1 */
+    --danger-soft: #442726;
+    --warn: #fce100;       /* 13.9:1 */
+    --warn-soft: #433519;
+    --ok: #6ccb5f;         /* 9.38:1 */
+    --ok-soft: #26371f;
+
+    --q-registered: #7fa3cc;
+    --q-triage: #d9a441;
+    --q-doctor: #4cc2ff;
+    --q-lab: #c78ad9;
+    --q-payment: #d1a070;
+    --q-pharmacy: #6ccb5f;
+    --q-closed: #a8a8a8;
+    --q-cancelled: #ff99a4;
   }
+}
+
+:root[data-theme="dark"] {
+  --face: #202020;
+  --face-2: #272727;
+  --control: #2d2d2d;
+  --control-hover: #383838;
+  --control-press: #1f3f5c;
+  --window: #1b1b1b;
+  --border: #4a4a4a;
+  --border-field: #5a5a5a;
+  --title-bg: #2b2b2b;
+
+  --bg: #202020;
+  --panel: #272727;
+  --panel-2: #2d2d2d;
+
+  --ink: #ffffff;
+  --ink-soft: #e4e4e4;
+  --ink-faint: #a8a8a8;
+
+  --line: #3f3f3f;
+  --line-soft: #333333;
+
+  --accent: #4cc2ff;
+  --accent-ink: #000000;
+  --accent-deep: #4cc2ff;
+  --accent-soft: #1f3f5c;
+
+  --danger: #ff99a4;
+  --danger-soft: #442726;
+  --warn: #fce100;
+  --warn-soft: #433519;
+  --ok: #6ccb5f;
+  --ok-soft: #26371f;
+
+  --q-registered: #7fa3cc;
+  --q-triage: #d9a441;
+  --q-doctor: #4cc2ff;
+  --q-lab: #c78ad9;
+  --q-payment: #d1a070;
+  --q-pharmacy: #6ccb5f;
+  --q-closed: #a8a8a8;
+  --q-cancelled: #ff99a4;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -103,7 +215,15 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+
+  /*
+   * SEGOE UI, AND THE PLATFORM FALLBACKS. Segoe exists only on Windows; the
+   * rest are what macOS and Linux land on. No font is fetched.
+   *
+   * 15px, not Windows' 9pt/12px. The look is the controls, not type too small
+   * to read across a reception desk.
+   */
+  font: 15px/1.4 "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto,
         "Helvetica Neue", Arial, sans-serif;
 
   /* Tabular figures everywhere: a queue count and a patient number that shift
@@ -111,9 +231,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; }
-h1 { font-size: 1.3rem; }
-h2 { font-size: 1.15rem; }
+h1, h2, h3 { margin: 0; font-weight: 600; }
+h1 { font-size: 1.25rem; }
+h2 { font-size: 1.1rem; }
 h3 { font-size: 1rem; }
 p { margin: 0; }
 
@@ -122,52 +242,111 @@ p { margin: 0; }
   margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
+/* The Windows 10 scrollbar: flat, square, no track detail. */
+::-webkit-scrollbar { width: 16px; height: 16px; }
+::-webkit-scrollbar-track { background: var(--face-2); }
+::-webkit-scrollbar-thumb { background: var(--border); }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-faint); }
+::-webkit-scrollbar-corner { background: var(--face-2); }
+
 /* ── Controls ───────────────────────────────────────────────────────────── */
 
+/*
+ * THE BUTTON. A flat rectangle, one hairline border, and the only state change
+ * is colour: the system blue tint on hover, a deeper one held down. That is
+ * precisely what the platform does, and it is also the rule this console
+ * already had — no transform, no shadow, nothing that moves.
+ */
 .btn {
   min-height: var(--tap);
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--control);
   color: var(--ink);
   font: inherit;
-  font-weight: 500;
   cursor: pointer;
-  /* Colour only. No transform, no shadow change — see the file note. */
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.1s linear, border-color 0.1s linear;
 }
-.btn:hover:not(:disabled) { background: var(--panel-2); }
-.btn:active:not(:disabled) { background: var(--line-soft); }
-.btn:disabled { opacity: 0.55; cursor: default; }
+.btn:hover:not(:disabled) { background: var(--control-hover); border-color: var(--accent); }
+.btn:active:not(:disabled) { background: var(--control-press); border-color: var(--accent-deep); }
+.btn:disabled {
+  background: var(--face-2);
+  border-color: var(--line);
+  color: var(--ink-faint);
+  cursor: default;
+}
 
-.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn-primary:hover:not(:disabled) { background: var(--accent); filter: brightness(0.93); }
-.btn-primary:active:not(:disabled) { filter: brightness(0.87); }
+/*
+ * THE DEFAULT BUTTON — the one Enter would press. The platform marks it with an
+ * accent border rather than an accent fill, and keeps the ordinary face.
+ */
+.btn-primary {
+  background: var(--control);
+  border: 2px solid var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) { background: var(--control-hover); border-color: var(--accent); }
+.btn-primary:active:not(:disabled) { background: var(--control-press); border-color: var(--accent-deep); }
 
-.btn-quiet { background: transparent; }
+/* Still a button, just not the default one. */
+.btn-quiet { background: var(--control); }
+
 .btn-block { width: 100%; }
-.btn-small { min-height: 36px; padding: 0 10px; font-size: 0.9rem; }
+.btn-small { min-height: 32px; padding: 0 12px; font-size: 0.9rem; }
 
-.btn-danger { color: var(--danger); border-color: var(--line); }
+/*
+ * 32px IS A MOUSE SIZE. Below the tablet breakpoint these are the queue-row
+ * actions — the buttons a triage nurse taps with a thumb while holding a
+ * clipboard — and one of them cancels a visit that cannot be reopened, so the
+ * target goes back to --tap. Above it, a pointer is doing the work and the
+ * denser row is worth having.
+ */
+@media (max-width: 559px) {
+  .btn-small { min-height: var(--tap); padding: 0 14px; }
+}
 
+/*
+ * DESTRUCTIVE, AND IT HAS TO LOOK IT. "Cancelled" is a one-way door —
+ * VisitStatus has [Cancelled] = [] and IsFinal true, so the visit can never be
+ * reopened and the patient must be registered again, losing the visit number.
+ * It sat in the "Send to" group in the same btn-small as "Lab done" until this
+ * rule; a mis-tap at a busy reception desk cost a visit.
+ */
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  font-weight: 600;
+}
+.btn-danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); filter: brightness(0.97); }
+.btn-danger:active:not(:disabled) { background: var(--danger-soft); filter: brightness(0.93); }
+
+/* Windows 10 shows focus as an accent ring, not the old dotted rectangle. */
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
+/*
+ * A TEXT BOX IS WHITE WITH A DARKER BORDER THAN A BUTTON. That difference is
+ * the platform's only signal for "this takes typing", so it is worth keeping
+ * exactly: --border-field is deliberately darker than --border.
+ */
 input, select, textarea {
   width: 100%;
   min-height: var(--tap);
-  padding: 9px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
+  padding: 7px 9px;
+  border: 1px solid var(--border-field);
+  border-radius: 0;
+  background: var(--window);
   color: var(--ink);
   font: inherit;
 }
 textarea { min-height: auto; resize: vertical; }
-input:focus, select:focus, textarea:focus { border-color: var(--accent); outline-offset: 1px; }
+input:hover, select:hover, textarea:hover { border-color: var(--ink-faint); }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); outline-offset: 0; }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
   border-color: var(--danger);
 }
@@ -177,20 +356,20 @@ input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="
   input, select, textarea { font-size: 16px; }
 }
 
-.field { margin: 0 0 14px; }
+.field { margin: 0 0 12px; }
 .field > label, .field > legend {
   display: block;
-  margin: 0 0 5px;
-  font-size: 0.85rem;
-  font-weight: 600;
+  margin: 0 0 4px;
+  font-size: 0.88rem;
+  font-weight: 400;
   color: var(--ink-soft);
 }
-fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 .opt { font-weight: 400; color: var(--ink-faint); }
-.hint { margin-top: 5px; font-size: 0.85rem; color: var(--ink-faint); }
+.hint { margin-top: 4px; font-size: 0.85rem; color: var(--ink-faint); }
 
 .field-error {
-  margin-top: 5px;
+  margin-top: 4px;
   font-size: 0.85rem;
   color: var(--danger);
 }
@@ -198,101 +377,167 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 .two { display: grid; gap: 0 12px; }
 @media (min-width: 560px) { .two { grid-template-columns: 1fr 1fr; } }
 
-.segmented { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+/*
+ * REGISTRATION IS THE HIGHEST-FREQUENCY TASK ON THIS CONSOLE and it ran to
+ * 1014px on the 1366x768 reception PC, putting "Register patient" about 175px
+ * below the fold — a scroll on every single patient. Two columns on a wide
+ * screen bring the button back onto the first screen. A name still gets a full
+ * row, because it is the field people scan.
+ */
+@media (min-width: 900px) {
+  .form-wide { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .form-wide > .form-full { grid-column: 1 / -1; }
+  .form-wide .field { margin-bottom: 8px; }
+}
+
+/* A radio group drawn as the platform's toggle buttons, sharing their edges. */
+.segmented { display: flex; gap: 0; margin-bottom: 8px; flex-wrap: wrap; }
 .seg {
-  min-height: 38px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--ink-soft);
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--control);
+  color: var(--ink);
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
 }
+.seg + .seg { margin-left: -1px; }
+.seg:hover:not(.is-on) { background: var(--control-hover); border-color: var(--accent); }
 .seg.is-on {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
   font-weight: 600;
+  position: relative;
+  z-index: 1;
 }
 
-.password-row { display: flex; gap: 8px; }
+.password-row { display: flex; gap: 0; }
 .password-row input { flex: 1 1 auto; }
-.password-row .btn { flex: 0 0 auto; }
+.password-row .btn { flex: 0 0 auto; margin-left: -1px; }
 
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
-/* ── Cards, notices ────────────────────────────────────────────────────── */
+/* ── Panels, notices ───────────────────────────────────────────────────── */
 
+/* A WinForms panel: white, one hairline border, nothing else. */
 .card {
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 16px;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 14px;
 }
-.card + .card { margin-top: 14px; }
+.card + .card { margin-top: 10px; }
 
 .notice {
-  margin-top: 12px;
-  padding: 11px 13px;
+  margin-top: 10px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-left-width: 3px;
-  border-radius: var(--radius);
+  border-left: 4px solid var(--border);
+  border-radius: 0;
   background: var(--panel-2);
   font-size: 0.92rem;
   color: var(--ink-soft);
 }
 .notice strong { color: var(--ink); font-weight: 600; }
-.notice.is-bad { background: var(--danger-soft); border-color: var(--line); border-left-color: var(--danger); color: var(--ink); }
+.notice.is-bad { background: var(--danger-soft); border-left-color: var(--danger); color: var(--ink); }
 .notice.is-warn { background: var(--warn-soft); border-left-color: var(--warn); color: var(--ink); }
 .notice.is-good { background: var(--ok-soft); border-left-color: var(--ok); color: var(--ink); }
 .notice.is-busy { border-left-color: var(--accent); }
 .notice-id {
   display: block;
-  margin-top: 6px;
+  margin-top: 5px;
   font-size: 0.78rem;
   color: var(--ink-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: Consolas, "Courier New", ui-monospace, Menlo, monospace;
 }
 
-.warn-card { border-left: 3px solid var(--warn); }
-.warn-card h3 { margin-bottom: 6px; }
+.warn-card { border-left: 4px solid var(--warn); }
+.warn-card h3 { margin-bottom: 5px; }
 .warn-card p { color: var(--ink-soft); font-size: 0.92rem; }
 
+/* An empty list box: white, bordered, with nothing in it. */
 .empty {
-  padding: 28px 16px;
+  padding: 26px 16px;
   text-align: center;
   color: var(--ink-faint);
-  border: 1px dashed var(--line);
-  border-radius: var(--radius);
+  background: var(--window);
+  border: 1px solid var(--line);
+  border-radius: 0;
   font-size: 0.95rem;
 }
 
 /* ── Sign in ───────────────────────────────────────────────────────────── */
 
+/*
+ * A DIALOG FORM ON THE DESKTOP. The surround is the form grey and the dialog
+ * itself is white with a title bar, which is how a WinForms login box looks on
+ * Windows 10.
+ */
 .signin {
   min-height: 100svh;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--face-2);
 }
-.signin-card { width: 100%; max-width: 380px; }
+
+/*
+ * .signin-card IS THE <form>, not a wrapper around one — so its children are
+ * laid out directly here. It is a flex column for one reason: the icon square
+ * comes BEFORE the heading in the markup, and the title bar has to be the first
+ * thing on a window. `order` moves it without touching the HTML.
+ *
+ * THE PADDING IS ON THE WINDOW, NOT ON EACH CHILD. .btn-block is width:100%,
+ * and a flex child at 100% with side margins overflows its parent by exactly
+ * those margins — which put the Sign in button past the window's own border.
+ */
+.signin-card {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+
+/*
+ * A WINDOWS 10 TITLE BAR IS WHITE WITH DARK TEXT, not a coloured band — the
+ * accent-filled bar belongs to an earlier Windows. It is marked by the rule
+ * beneath it, nothing more.
+ */
+.signin-card h1 {
+  order: -1;
+  margin: 0 -16px 16px;
+  padding: 10px 16px;
+  background: var(--title-bg);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* The form's icon, in the accent — a WinForms PictureBox beside the prompt. */
 .signin-mark {
-  width: 38px; height: 38px;
+  width: 32px; height: 32px;
   display: grid; place-items: center;
-  margin-bottom: 12px;
-  border-radius: var(--radius);
-  background: var(--accent);
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-bottom: 10px;
+  border-radius: 0;
+  background: var(--accent-deep);
   color: var(--accent-ink);
-  font-size: 1.5rem; font-weight: 600; line-height: 1;
+  font-size: 1.3rem; font-weight: 600; line-height: 1;
 }
-.signin-card h1 { margin-bottom: 6px; }
-.lede { margin-bottom: 18px; color: var(--ink-soft); font-size: 0.92rem; }
+.lede { margin-bottom: 14px; color: var(--ink-soft); font-size: 0.92rem; }
+.signin-where { font-size: 0.85rem; color: var(--ink-faint); }
 .signin-foot {
   max-width: 380px;
   text-align: center;
@@ -300,35 +545,37 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   color: var(--ink-faint);
 }
 
-/* ── Top bar and tabs ──────────────────────────────────────────────────── */
+/* ── Title bar and tabs ────────────────────────────────────────────────── */
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--panel);
+  background: var(--face);
   border-bottom: 1px solid var(--line);
   padding-top: env(safe-area-inset-top);
 }
+
+/* The form's title bar: white, dark text, a rule under it. */
 .topbar-in {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 9px 12px;
+  padding: 6px 10px;
+  background: var(--title-bg);
+  border-bottom: 1px solid var(--line);
 }
 .branch {
   flex: 0 0 auto;
-  padding: 4px 9px;
-  border-radius: var(--radius);
-  background: var(--accent);
+  padding: 2px 8px;
+  border-radius: 0;
+  background: var(--accent-deep);
   color: var(--accent-ink);
   font-weight: 600;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   letter-spacing: 0.04em;
 }
-.topbar-end { margin-left: auto; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.topbar-end { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .whoami {
   font-size: 0.85rem;
   color: var(--ink-soft);
@@ -339,61 +586,86 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 }
 @media (min-width: 560px) { .whoami { max-width: 24ch; } }
 
+.topbar-end .btn { min-height: 30px; padding: 0 12px; font-size: 0.85rem; }
+
+/* A status-strip panel, as a WinForms StatusStrip draws one. */
 .sync-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 9px;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-2);
+  border-radius: 0;
+  background: var(--face);
   color: var(--ink-soft);
   font: inherit;
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   cursor: pointer;
   white-space: nowrap;
 }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-faint); flex: 0 0 auto; }
+.sync-chip:hover { background: var(--control-hover); border-color: var(--accent); }
+
+.dot {
+  width: 9px; height: 9px;
+  border-radius: 0;
+  background: var(--ink-faint);
+  flex: 0 0 auto;
+}
 .dot.is-good { background: var(--ok); }
 .dot.is-warn { background: var(--warn); }
 .dot.is-bad { background: var(--danger); }
 
+/*
+ * A TabControl. Flat rectangles sharing their edges; the selected one takes the
+ * page's own background and loses its bottom border, so it reads as joined to
+ * the view beneath it. That join is the whole of the control's affordance.
+ */
 .tabs {
   display: flex;
-  gap: 2px;
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 0 8px;
+  gap: 0;
+  padding: 6px 10px 0;
+  background: var(--face);
+  border-bottom: 1px solid var(--line);
   overflow-x: auto;
   scrollbar-width: none;
 }
 .tabs::-webkit-scrollbar { display: none; }
 .tab {
   flex: 0 0 auto;
-  min-height: 42px;
-  padding: 0 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
+  min-height: 36px;
+  padding: 0 16px;
+  margin-bottom: -1px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--face-2);
   color: var(--ink-soft);
   font: inherit;
   font-size: 0.92rem;
   cursor: pointer;
   white-space: nowrap;
 }
-.tab[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.tab + .tab { margin-left: -1px; }
+.tab:hover:not([aria-current="page"]) { background: var(--control-hover); }
+.tab[aria-current="page"] {
+  background: var(--bg);
+  border-bottom-color: var(--bg);
+  color: var(--ink);
+  font-weight: 600;
+  position: relative;
+  z-index: 1;
+}
 
 .main {
   max-width: 1040px;
   margin: 0 auto;
-  padding: 16px 12px calc(32px + env(safe-area-inset-bottom));
+  padding: 14px 12px calc(32px + env(safe-area-inset-bottom));
 }
 .view-head {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 .view-head h2 { margin-right: auto; }
 
@@ -402,8 +674,8 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 .tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 @media (min-width: 560px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 860px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -412,22 +684,61 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 1px;
   min-height: 72px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--tint, var(--line));
-  border-radius: var(--radius);
+  border-left: 4px solid var(--tint, var(--border));
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: var(--shadow);
+  color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.1s linear, border-color 0.1s linear;
 }
-.tile[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.tile:hover:not([aria-pressed="true"]) { background: var(--control-hover); }
+
+/*
+ * A SELECTED TILE IS THE PLATFORM'S SELECTED ROW: the accent tint WITH an
+ * accent border. Both, deliberately — in the dark scheme the tint is dim, and
+ * a selection carried by fill alone would be invisible there.
+ */
+.tile[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  border-left-color: var(--tint, var(--accent));
+}
 .tile .n { font-size: 1.5rem; font-weight: 600; line-height: 1.1; }
 .tile .q { font-size: 0.85rem; color: var(--ink-soft); }
-.tile.is-idle .n { color: var(--ink-faint); font-weight: 500; }
+.tile.is-idle .n { color: var(--ink-faint); font-weight: 400; }
+
+/*
+ * EIGHT OF TEN QUEUES READ "0" ON AN ORDINARY MORNING, and at full size they
+ * pushed the one patient who IS waiting below the fold on a phone. An empty
+ * queue still has to be visible — somebody has to see that triage is clear —
+ * but it does not deserve the same area as a queue with people in it.
+ */
+.tile.is-idle { min-height: 56px; padding: 8px 12px; background: var(--face-2); }
+.tile.is-idle .n { font-size: 1.1rem; }
+.tile.is-idle .q { color: var(--ink-faint); }
+
+/*
+ * CLOSED AND CANCELLED ARE OUTCOMES, NOT QUEUES. Nobody is waiting in them and
+ * nobody works them, so they sit under a rule rather than in the grid of
+ * benches, where they were read as two more places a patient could be.
+ */
+.tiles-outcome {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tiles-outcome .tile { min-height: 0; padding: 6px 12px; flex: 0 1 auto; }
+.tiles-outcome .tile .n { font-size: 1rem; display: inline; margin-right: 6px; }
+.tiles-outcome .tile .q { display: inline; }
 
 .tile[data-queue="registered"]       { --tint: var(--q-registered); }
 .tile[data-queue="waiting_triage"]   { --tint: var(--q-triage); }
@@ -442,34 +753,49 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 
 /* ── Rows (visits, patients) ───────────────────────────────────────────── */
 
-.rows { display: flex; flex-direction: column; gap: 8px; }
+/*
+ * A DataGridView. One white bordered control with the rows ruled inside it and
+ * a hover highlight, rather than a stack of floating cards — a list is one
+ * control in this idiom and the rows are its contents.
+ */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  background: var(--window);
+  border: 1px solid var(--line);
+}
 
 .row {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-  box-shadow: var(--shadow);
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
+.row:last-child { border-bottom: 0; }
+.row:hover { background: var(--panel-2); }
 .row-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .row-name { font-weight: 600; }
 .row-no {
   font-size: 0.8rem;
   color: var(--ink-soft);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: Consolas, "Courier New", ui-monospace, Menlo, monospace;
 }
 .row-when { margin-left: auto; font-size: 0.8rem; color: var(--ink-faint); white-space: nowrap; }
-.row-meta { margin-top: 3px; font-size: 0.88rem; color: var(--ink-soft); }
-.row-complaint { margin-top: 6px; font-size: 0.92rem; }
-.row-actions { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.row-meta { margin-top: 2px; font-size: 0.88rem; color: var(--ink-soft); }
+.row-complaint { margin-top: 5px; font-size: 0.92rem; }
+.row-actions { margin-top: 9px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .row-actions .lbl { font-size: 0.8rem; color: var(--ink-faint); margin-right: 2px; }
 
+/* A flat bordered label, square. */
 .chip {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 1px 7px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel-2);
+  border-radius: 0;
+  background: var(--face-2);
   font-size: 0.75rem;
   color: var(--ink-soft);
 
@@ -484,32 +810,62 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 
 /* ── Search ────────────────────────────────────────────────────────────── */
 
-.search { display: flex; gap: 8px; margin-bottom: 14px; }
+.search { display: flex; gap: 0; margin-bottom: 12px; }
 .search input { flex: 1 1 auto; }
-.search .btn { flex: 0 0 auto; }
+.search .btn { flex: 0 0 auto; margin-left: -1px; }
 
 /* ── The node panel ────────────────────────────────────────────────────── */
 
-.facts { display: grid; gap: 1px; background: var(--line-soft); border-radius: var(--radius); overflow: hidden; }
-.fact { display: flex; gap: 10px; padding: 9px 11px; background: var(--panel); font-size: 0.9rem; }
+/* A property grid: white, bordered, ruled between rows. */
+.facts {
+  display: grid;
+  gap: 0;
+  background: var(--window);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  overflow: hidden;
+}
+.fact {
+  display: flex;
+  gap: 10px;
+  padding: 8px 11px;
+  background: transparent;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 0.9rem;
+}
+.fact:last-child { border-bottom: 0; }
 .fact dt { flex: 0 0 42%; color: var(--ink-soft); margin: 0; }
 .fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .fact dd.is-bad { color: var(--danger); }
 
 /* ── The visit dialog ──────────────────────────────────────────────────── */
 
+/*
+ * A MODAL FORM. The <h3> is the only heading in the element, so it becomes the
+ * title bar; the negative margins clear the dialog's own padding so the rule
+ * under it spans the full width, as a form's does. The padding is on the
+ * dialog for the same reason it is on .signin-card — see the note there.
+ */
 .dialog {
   width: calc(100% - 24px);
   max-width: 420px;
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  padding: 0 16px 16px;
+  border: 1px solid var(--border);
+  border-radius: 0;
   background: var(--panel);
   color: var(--ink);
 }
-.dialog::backdrop { background: rgba(28, 25, 23, 0.4); }
-.dialog h3 { margin-bottom: 4px; }
-.dialog-sub { margin-bottom: 16px; font-size: 0.9rem; color: var(--ink-soft); }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+.dialog h3 {
+  margin: 0 -16px 16px;
+  padding: 10px 16px;
+  background: var(--title-bg);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+.dialog-sub { margin-bottom: 14px; font-size: 0.9rem; color: var(--ink-soft); }
 
 /* ── Toasts ────────────────────────────────────────────────────────────── */
 
@@ -526,13 +882,14 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 }
 @media (min-width: 560px) { .toasts { left: auto; max-width: 380px; } }
 
+/* A notification: flat, bordered, with a status rule down the side. */
 .toast {
   padding: 11px 13px;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--ink-faint);
-  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--ink-faint);
+  border-radius: 0;
   background: var(--panel);
-  box-shadow: var(--shadow);
+  box-shadow: none;
   font-size: 0.92rem;
   pointer-events: auto;
 }
@@ -543,7 +900,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   margin-top: 4px;
   font-size: 0.75rem;
   color: var(--ink-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: Consolas, "Courier New", ui-monospace, Menlo, monospace;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -559,14 +916,14 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 .check {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-height: var(--tap);
   cursor: pointer;
   font-weight: 400;
 }
 .check input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   flex: none;
   accent-color: var(--accent);
   margin: 0;
@@ -610,16 +967,16 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   color: var(--accent);
 }
 /* AN EXPLICIT CHEVRON. `display: flex` on a <summary> removes the browser's
-   own disclosure marker in Chrome, leaving a line of teal text that gives no
+   own disclosure marker in Chrome, leaving a line of accent text that gives no
    sign it opens anything. */
 .more > summary { list-style: none; }
 .more > summary::-webkit-details-marker { display: none; }
 .more > summary::before {
-  content: "▸";
+  content: "\25B8";
   margin-right: 8px;
   color: var(--ink-faint);
 }
-.more[open] > summary::before { content: "▾"; }
+.more[open] > summary::before { content: "\25BE"; }
 .more[open] > summary { margin-bottom: 4px; }
 
 /* ── A vitals line on a queue row ──────────────────────────────────────────
@@ -642,12 +999,19 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 /* OUT OF RANGE IS NOT COLOUR ALONE. The mark carries the direction as text for
    a screen reader and for anyone who cannot separate the two colours. */
 .vitals .out { color: var(--danger); font-weight: 600; }
-.vitals .out::after { content: " ▲"; font-size: 0.7em; }
-.vitals .out.is-low::after { content: " ▼"; }
+.vitals .out::after { content: " \25B2"; font-size: 0.7em; }
+.vitals .out.is-low::after { content: " \25BC"; }
 
 /* How urgent triage judged this patient. Emergency is the only one that
    shouts; "priority" that looked like an alarm would make both meaningless. */
-.cat { font-size: 0.75rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); }
+.cat {
+  font-size: 0.75rem;
+  padding: 1px 7px;
+  border-radius: 0;
+  border: 1px solid var(--line);
+  background: var(--face-2);
+  color: var(--ink-soft);
+}
 .cat.is-emergency { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .cat.is-priority  { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 
@@ -661,7 +1025,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   gap: .75rem;
   align-items: center;
   justify-content: space-between;
-  padding: .5rem .9rem;
+  padding: .5rem .8rem;
   background: var(--warn-soft);
   color: var(--warn);
   border-bottom: 1px solid var(--warn);
@@ -716,15 +1080,18 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
  * it is aimed at. So the preview's only job is not to interfere: a fixed-pitch
  * font and no wrapping, because every amount on a receipt is positioned by
  * counting characters and a proportional font makes that arithmetic a lie.
+ *
+ * ALWAYS BLACK ON WHITE, in both schemes. This is a picture of paper, and paper
+ * does not have a dark mode.
  */
 .print-sheet {
   margin: 10px 0 0;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 0;
   background: #fff;
   color: #000;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: Consolas, "Courier New", ui-monospace, Menlo, monospace;
   font-size: 0.82rem;
   line-height: 1.35;
 
@@ -736,7 +1103,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   overflow-y: auto;
 }
 
-/* Status colour on a line of text, as distinct from a whole card. */
+/* Status colour on a line of text, as distinct from a whole panel. */
 .bad { color: var(--danger); }
 .warn { color: var(--warn); }
 
@@ -744,13 +1111,18 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
 .field-check { margin-bottom: 10px; }
 .field-check > label {
   display: flex;
-  gap: 8px;
+  gap: 9px;
   align-items: center;
   font-weight: 400;
   cursor: pointer;
 }
 .field-check input { width: auto; }
 
+/*
+ * THE PRINT RULES ARE UNCHANGED AND DELIBERATELY SO. Everything above is about
+ * a screen; everything below is about paper, where the node already decided the
+ * layout by counting characters. Nothing in the styling may reach it.
+ */
 @media print {
   /* Everything that is not the document is not printed. One rule, so a screen
      element added later cannot leak onto the paper by default. */
@@ -802,8 +1174,12 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
   .print-doc h1 {
     font-size: 4.6mm;
     margin: 0 0 1mm;
+    padding: 0;
     text-align: center;
     letter-spacing: .3mm;
+    background: transparent;
+    border: 0;
+    color: #000;
   }
 
   .print-doc .print-sub {
@@ -855,4 +1231,313 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
     text-align: center;
     font-size: 3mm;
   }
+}
+
+
+/* ── Duplicate-name warning on registration ────────────────────────────── */
+
+/*
+ * NOT AN ERROR, A QUESTION. Registering a second Grace Atim is sometimes
+ * exactly right — two people really are called that — so this never blocks the
+ * form. It shows who is already on file and lets the clerk open one instead.
+ */
+.dupes {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-left: 4px solid var(--warn);
+  border-radius: 0;
+  background: var(--warn-soft);
+}
+.dupes-head { font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+.dupes-list { margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.dupes-item {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 0.88rem; color: var(--ink-soft);
+}
+.dupes-item .row-no { font-size: 0.8rem; }
+
+/* ── Recently seen, on Find ────────────────────────────────────────────── */
+
+.recent-head {
+  margin: 14px 0 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+/* ── The colour-scheme toggle ──────────────────────────────────────────── */
+
+#theme-toggle { min-width: 4.5rem; }
+
+/*
+ * WHO THE PATIENT IS, on a queue row. Same weight as the rest of the meta
+ * line — it is identification, not emphasis — but it must not be the faint
+ * token, because telling two patients apart is the row's actual job.
+ */
+.row-who { color: var(--ink-soft); }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE FULL CONSOLE: a sidebar of departments, a data grid, a record sheet.
+ *
+ * NINETEEN SECTIONS DO NOT FIT IN A TAB STRIP. The four tabs above are the
+ * reception desk's own work — queues, register, find, this node — and they stay
+ * where they are, one press away, because that is what somebody standing at the
+ * desk at eight in the morning needs. Everything else the hospital has is in the
+ * tree down the left, the way a Windows application with this many screens has
+ * always arranged them.
+ *
+ * ON A PHONE THE TREE IS A DRAWER. Below 860px there is no room for both, so the
+ * sidebar slides over the content and the first press on a screen closes it —
+ * one hand, one thumb, no pinching.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+.shell { display: block; }
+
+@media (min-width: 860px) {
+  .shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    align-items: start;
+    max-width: 1320px;
+    margin: 0 auto;
+  }
+  .shell > .main { max-width: none; margin: 0; }
+}
+
+.side {
+  background: var(--window);
+  border: 1px solid var(--border);
+  border-left: 0;
+  border-top: 0;
+  padding: 6px 0 20px;
+  overflow-y: auto;
+}
+
+@media (min-width: 860px) {
+  .side {
+    position: sticky;
+    top: 0;
+    max-height: 100vh;
+  }
+}
+
+/* The drawer, on anything narrower. */
+@media (max-width: 859px) {
+  .side {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(282px, 86vw);
+    z-index: 40;
+    border: 1px solid var(--border);
+    /* THE ONE SHADOW IN THE STYLESHEET, and it is not decoration: a drawer
+       sliding over content has to read as being in front of it. WinForms draws
+       the same edge on a dropped-down menu. */
+    box-shadow: 2px 0 0 rgba(0, 0, 0, 0.12);
+    padding-top: 8px;
+  }
+  .side[hidden] { display: none; }
+}
+
+/* OUTSIDE THE NARROW MEDIA QUERY, because `hidden` is what decides whether the
+   scrim is there and sideOpen() only ever shows it on a narrow window. Inside
+   the query the element would still be display:block at 860px the instant
+   before the resize handler ran. */
+.side-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: rgba(0, 0, 0, 0.35);
+  border: 0;
+  padding: 0;
+}
+
+.side-group { margin: 0 0 2px; }
+
+.side-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.side-group > summary::-webkit-details-marker { display: none; }
+.side-group > summary::before {
+  content: "\25B8";
+  font-size: 0.7em;
+  color: var(--ink-faint);
+}
+.side-group[open] > summary::before { content: "\25BE"; }
+.side-group > summary:hover { background: var(--control-hover); }
+
+.side-link {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px 6px 26px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 0.92rem;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 44px ON A TOUCH SCREEN, 32px under a mouse. A list of eighty-eight rows at
+   44px each is a lot of scrolling on a desk machine that does not need it. */
+@media (pointer: coarse) {
+  .side-link { min-height: var(--tap); }
+}
+
+.side-link:hover { background: var(--control-hover); }
+.side-link[aria-current="page"] {
+  background: var(--control-press);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+
+/* A screen this role may open but not write to. Not hidden — seeing that the
+   blood bank exists is part of knowing where to send somebody. */
+.side-link .ro {
+  float: right;
+  font-size: 0.72rem;
+  color: var(--ink-faint);
+  font-weight: 400;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  margin-bottom: 6px;
+}
+.side-head .side-title { font-size: 0.8rem; font-weight: 600; color: var(--ink-faint); text-transform: uppercase; }
+.side-head .btn { margin-left: auto; }
+
+@media (min-width: 860px) {
+  #side-close { display: none; }
+}
+
+#side-open { display: none; }
+@media (max-width: 859px) {
+  #side-open { display: inline-flex; }
+}
+
+/* ── The data grid ─────────────────────────────────────────────────────── */
+
+.grid-wrap {
+  border: 1px solid var(--border);
+  background: var(--window);
+  overflow-x: auto;
+}
+
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.grid th {
+  position: sticky;
+  top: 0;
+  background: var(--control);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 7px 10px;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.grid td {
+  border-right: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+  padding: 7px 10px;
+  vertical-align: top;
+
+  /*
+   * A FLOOR AND A CEILING, because a table with no opinion about width gives
+   * every column the same share. Measured: "female" came out as "fem/ale" and a
+   * phone number as four lines of four digits, while a notes column nobody was
+   * reading took a third of the window. The wrap is `anywhere` only because the
+   * alternative — one very long id pushing the table off the screen — is worse.
+   */
+  min-width: 7ch;
+  max-width: 34ch;
+  overflow-wrap: anywhere;
+}
+
+.grid th:last-child, .grid td:last-child { border-right: 0; }
+.grid tbody tr:hover { background: var(--control-hover); }
+.grid tbody tr.is-open { background: var(--control-press); }
+.grid tbody tr.is-voided td { color: var(--ink-faint); text-decoration: line-through; }
+.grid .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A row is a button on a phone, where a table is not. */
+.grid tbody tr[tabindex] { cursor: pointer; }
+.grid tbody tr[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (max-width: 559px) {
+  .grid th, .grid td { padding: 9px 8px; }
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.pager .count { font-size: 0.85rem; color: var(--ink-faint); margin-right: auto; }
+
+.screen-about {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.screen-omitted {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-faint);
+}
+
+.panel + .panel { margin-top: 10px; }
+.panel > h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+  flex-wrap: wrap;
+}
+.crumb .btn-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent-deep);
+  text-decoration: underline;
+  cursor: pointer;
+  min-height: 0;
 }

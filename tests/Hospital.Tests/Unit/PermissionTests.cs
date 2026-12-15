@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Hospital.Data.Policy;
@@ -40,7 +41,7 @@ public static class PermissionTests
         {
             await Task.CompletedTask;
 
-            Assert.Equal(21, PermissionMatrix.Modules.Count, "A module was added to or removed from the matrix.");
+            Assert.Equal(28, PermissionMatrix.Modules.Count, "A module was added to or removed from the matrix.");
 
             foreach (var module in PermissionMatrix.Modules)
             {
@@ -266,33 +267,33 @@ public static class PermissionTests
     /// The MATRIX constant out of PermissionMatrix.php.
     /// </summary>
     /// <remarks>
-    /// A LINE AT A TIME, and every line must parse. Each is
+    /// <para>
+    /// A ROW AT A TIME, NOT A LINE AT A TIME, and every row must parse. Each is
     /// <c>'module' => ['owner' => 'V', …],</c> — so the module name comes off the
-    /// front and the cells off the rest. A tolerant parser that skipped a line it
+    /// front and the cells off the rest. A tolerant parser that skipped what it
     /// did not understand would make this test green by reading nothing, which is
     /// the one outcome worse than it failing.
+    /// </para>
+    /// <para>
+    /// IT USED TO SPLIT ON NEWLINES, AND THAT IS EXACTLY HOW IT BROKE. When the
+    /// cloud grew from eight roles to thirteen, each row stopped fitting on one
+    /// line and became three. Every row then parsed to ZERO cells and the test
+    /// failed with "the patients row has 0 cells, not 8" — which reads like a
+    /// drift in the table and was really this parser not finding it. The guard
+    /// that was meant to catch a changed cell had stopped being able to READ the
+    /// table, so nothing was comparing the cells either. Hence
+    /// <see cref="CloudRows"/>: bracket depth, not line endings.
+    /// </para>
     /// </remarks>
     private static Dictionary<string, Dictionary<string, string>> CloudMatrix(string path)
     {
-        var body = Between(path, "MATRIX = [");
         var table = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
 
-        foreach (var line in body.Split('\n'))
+        foreach (var (module, inner) in CloudRows(path, "MATRIX = ["))
         {
-            var text = line.Trim();
-
-            if (text.Length == 0 || text.StartsWith("//", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            var head = Regex.Match(text, @"^'([a-z_]+)'\s*=>\s*\[");
-
-            Assert.True(head.Success, $"A line of MATRIX in PermissionMatrix.php was not understood: {text}");
-
             var cells = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            foreach (Match cell in Regex.Matches(text, @"'([a-z]+)'\s*=>\s*'([ACV]?)'"))
+            foreach (Match cell in Regex.Matches(inner, @"'([a-z]+)'\s*=>\s*'([ACV]?)'"))
             {
                 cells[cell.Groups[1].Value] = cell.Groups[2].Value;
             }
@@ -300,10 +301,10 @@ public static class PermissionTests
             Assert.Equal(
                 Role.All.Count,
                 cells.Count,
-                $"The \"{head.Groups[1].Value}\" row of PermissionMatrix.php has {cells.Count} cells, "
+                $"The \"{module}\" row of PermissionMatrix.php has {cells.Count} cells, "
                 + $"not {Role.All.Count}.");
 
-            table[head.Groups[1].Value] = cells;
+            table[module] = cells;
         }
 
         Assert.True(table.Count > 0, "No MATRIX rows were parsed out of PermissionMatrix.php.");
@@ -311,28 +312,136 @@ public static class PermissionTests
         return table;
     }
 
-    /// <summary>The SCOPES constant, whose values are PHP enum cases rather than strings.</summary>
-    private static Dictionary<string, Dictionary<string, string>> CloudScopes(string path)
+    /// <summary>
+    /// The <c>'key' => [ … ]</c> rows of a named PHP array, each as its inner text.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// COMMENTS COME OUT FIRST, because the PHP file explains itself at length
+    /// and those sentences contain both apostrophes and the word <c>=&gt;</c>.
+    /// Leaving them in would have the cell regex reading prose.
+    /// </para>
+    /// <para>
+    /// THEN BRACKET DEPTH, which is what makes this indifferent to how the rows
+    /// are wrapped: a row is whatever sits between the <c>[</c> that follows a
+    /// key and the <c>]</c> that closes it, however many newlines are in
+    /// between. Rows are returned in file order, which is what lets the caller
+    /// compare the ORDER of the modules and not merely the set.
+    /// </para>
+    /// </remarks>
+    /// <summary>One line of PHP with any <c>//</c> comment taken off the end.</summary>
+    /// <remarks>
+    /// QUOTE-AWARE, because a cut at the first <c>//</c> would also cut a value
+    /// containing one. Nothing in this file does today; a reader that is wrong
+    /// only for inputs nobody has written yet is a reader that fails on the day
+    /// somebody writes one.
+    /// </remarks>
+    private static string WithoutComment(string line)
     {
-        var body = Between(path, "SCOPES = [");
-        var table = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        var quoted = false;
+
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '\'')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && line[i] == '/' && i + 1 < line.Length && line[i + 1] == '/')
+            {
+                return line[..i];
+            }
+        }
+
+        return line;
+    }
+
+    private static List<(string Key, string Inner)> CloudRows(string path, string opening)
+    {
+        var body = Between(path, opening);
+        var stripped = new StringBuilder();
 
         foreach (var line in body.Split('\n'))
         {
-            var text = line.Trim();
+            // A TRAILING COMMENT COUNTS TOO, not just a whole commented line.
+            // SCOPES ends one of its rows with `], // "branch only"`, and that
+            // comment is the only thing standing between this reader and the
+            // closing bracket it is looking for.
+            var text = WithoutComment(line).Trim();
 
-            if (text.Length == 0 || text.StartsWith("//", StringComparison.Ordinal))
+            if (text.Length == 0)
             {
                 continue;
             }
 
-            var head = Regex.Match(text, @"^'([a-z_]+)'\s*=>\s*\[");
+            stripped.Append(text).Append('\n');
+        }
 
-            Assert.True(head.Success, $"A line of SCOPES in PermissionMatrix.php was not understood: {text}");
+        var source = stripped.ToString();
+        var rows = new List<(string, string)>();
+        var at = 0;
 
+        while (at < source.Length)
+        {
+            var head = Regex.Match(source[at..], @"'([a-z_0-9]+)'\s*=>\s*\[");
+
+            if (!head.Success)
+            {
+                // Nothing but the last row's trailing comma and whitespace may
+                // follow. Anything else is a shape this parser does not
+                // understand, and silence about it is the failure mode this
+                // method exists to avoid.
+                var tail = source[at..].Trim().Trim(',').Trim();
+
+                Assert.True(
+                    tail.Length == 0,
+                    $"{opening} in PermissionMatrix.php has text no row could be read from: " + tail);
+
+                break;
+            }
+
+            var open = at + head.Index + head.Length - 1;
+            var depth = 0;
+            var close = -1;
+
+            for (var i = open; i < source.Length; i++)
+            {
+                if (source[i] == '[')
+                {
+                    depth++;
+                }
+                else if (source[i] == ']')
+                {
+                    depth--;
+
+                    if (depth == 0)
+                    {
+                        close = i;
+                        break;
+                    }
+                }
+            }
+
+            Assert.True(close > open, $"The \"{head.Groups[1].Value}\" row of {opening} is not closed.");
+
+            rows.Add((head.Groups[1].Value, source[(open + 1)..close]));
+            at = close + 1;
+        }
+
+        return rows;
+    }
+
+    /// <summary>The SCOPES constant, whose values are PHP enum cases rather than strings.</summary>
+    private static Dictionary<string, Dictionary<string, string>> CloudScopes(string path)
+    {
+        var table = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+
+        // The same reader as the matrix. These rows still fit on one line today,
+        // and that is not a property worth depending on twice.
+        foreach (var (module, inner) in CloudRows(path, "SCOPES = ["))
+        {
             var cells = new Dictionary<string, string>(StringComparer.Ordinal);
 
-            foreach (Match cell in Regex.Matches(text, @"'([a-z]+)'\s*=>\s*Scope::(\w+)"))
+            foreach (Match cell in Regex.Matches(inner, @"'([a-z]+)'\s*=>\s*Scope::(\w+)"))
             {
                 cells[cell.Groups[1].Value] = cell.Groups[2].Value switch
                 {
@@ -343,9 +452,9 @@ public static class PermissionTests
                 };
             }
 
-            Assert.True(cells.Count > 0, $"The \"{head.Groups[1].Value}\" SCOPES row parsed to nothing.");
+            Assert.True(cells.Count > 0, $"The \"{module}\" SCOPES row parsed to nothing.");
 
-            table[head.Groups[1].Value] = cells;
+            table[module] = cells;
         }
 
         Assert.True(table.Count > 0, "No SCOPES rows were parsed out of PermissionMatrix.php.");

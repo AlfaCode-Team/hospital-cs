@@ -4,6 +4,25 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Hospital.Node</RootNamespace>
     <AssemblyName>Hospital.Node</AssemblyName>
+
+    <!--
+      WHAT WINDOWS SHOWS ABOUT THIS FILE. AssemblyTitle becomes the
+      FileDescription, which is the name the Task Manager, the Service Control
+      Manager's process list and a UAC elevation prompt all display — so
+      leaving it unset means a hospital's administrator is asked to grant
+      administrator rights to something called "Hospital.Node.exe" by nobody.
+      The rest (Company, Copyright, Version) come from Directory.Build.props.
+    -->
+    <AssemblyTitle>HKM Hospital branch node</AssemblyTitle>
+    <Description>Serves one hospital branch's clinical console and API from a local database, with no network, and synchronises with the HKM Hospital cloud when there is one.</Description>
+
+    <!--
+      THE ICON IS COMPILED IN, not shipped beside the binary. It is what the
+      taskbar, Add/Remove Programs and the installer's shortcut all read, and a
+      single-file published node has nowhere to put a loose .ico anyway.
+      Generated from brand/mark.svg — see brand/build-assets.sh.
+    -->
+    <ApplicationIcon>Resources/hospital-node.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +44,7 @@
     <ProjectReference Include="../Hospital.Sync/Hospital.Sync.csproj" />
     <ProjectReference Include="../Hospital.Access/Hospital.Access.csproj" />
     <ProjectReference Include="../Hospital.Clinical/Hospital.Clinical.csproj" />
+    <ProjectReference Include="../Hospital.Screens/Hospital.Screens.csproj" />
   </ItemGroup>
 
   <!--

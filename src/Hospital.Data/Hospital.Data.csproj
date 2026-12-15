@@ -49,4 +49,15 @@
     <EmbeddedResource Include="Schema/node-local.sql" LogicalName="node-local.sql" />
   </ItemGroup>
 
+  <!--
+    The number FORMAT is internal and has to stay testable: "a node number can
+    never equal a cloud number" reads it directly, because an invariant checked
+    against a copy of the format is an invariant checked against nothing.
+  -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Hospital.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

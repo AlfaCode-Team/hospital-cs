@@ -5,6 +5,7 @@ using Hospital.Clinical.Api.Contracts;
 using Hospital.Clinical.Application;
 using Hospital.Clinical.Domain;
 using Hospital.Clinical.Infrastructure.Persistence;
+using Hospital.Data;
 using Hospital.Data.Policy;
 
 namespace Hospital.Tests.Unit;

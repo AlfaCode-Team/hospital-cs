@@ -1,3 +1,5 @@
+<img src="brand/wordmark.png" alt="HKM Hospital — branch node" width="320">
+
 # Hospital branch node (C#)
 
 An **offline-first** hospital branch node on the C# HKM kernel. It holds a full
@@ -41,6 +43,62 @@ implements. There is nothing to deploy on the cloud side to adopt it.
 
 **The link can be down for a week and the hospital keeps trading.** That is the
 only requirement that shaped this project; every decision below follows from it.
+
+---
+
+## Installing a release
+
+Every release ships **self-contained** builds: nothing below needs a .NET
+runtime on the machine. Check the download against `SHA256SUMS` on the release
+page first — none of it is code-signed, so Windows SmartScreen and macOS
+Gatekeeper will both warn, and that checksum is the only integrity claim this
+project can currently make.
+
+| Machine | File | What you get |
+|---|---|---|
+| A clinic PC, Windows 64-bit | `HospitalNode-*-x64.msi` | The service installed, configured and started |
+| Windows, no installer wanted | `hospital-node-*-win-x64.zip` | The files; register it yourself with `Hospital.Node.exe install` |
+| Windows on ARM | `hospital-node-*-win-arm64.zip` | As above. There is no arm64 MSI — see [installer/windows](installer/windows/README.md) |
+| Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` | `/opt`, a systemd unit, a service account, a conffile at `/etc/hkm-hospital-node/.env` |
+| Any other Linux | `hospital-node-*-linux-*.tar.gz` | The files and [a unit to copy](packaging/linux/hkm-hospital-node.service) |
+| macOS | `hkm-hospital-node-*-osx-arm64.pkg` | `/usr/local`, plus `hospital-node` on the PATH |
+
+**Nothing starts until the branch is named.** A node without `HMS_BRANCH_ID`
+refuses to run rather than guess which hospital it belongs to, so the Windows
+installer asks for it on its own page, the `.deb` tells you where to put it and
+declines to start the service, and the `.pkg` prints the three commands.
+
+### The Windows installer
+
+It asks for the branch id, the branch code, the cloud address, the sync key and
+the console port; writes them to `.env` next to the binary and locks that file
+to SYSTEM and the local administrators; puts the database and the logs under
+`C:\ProgramData\HKM Hospital\` rather than in LocalSystem's profile; registers
+the service by having the executable register **itself**; and starts it. A
+failure at any step rolls the whole install back.
+
+For a roll-out across branches it takes every setting on the command line:
+
+```bat
+msiexec /i HospitalNode.msi /qn HMS_BRANCH_ID=... HMS_BRANCH_CODE=KLA ^
+        HMS_SYNC_PEER_URL=https://hkm-hsm.com HMS_SYNC_KEY=...
+```
+
+Details, and the decisions behind them, are in
+[`installer/windows/README.md`](installer/windows/README.md).
+
+### Building the packages yourself
+
+```bash
+dotnet publish src/Hospital.Node/Hospital.Node.csproj -c Release \
+  -r linux-x64 --self-contained true -p:PublishSingleFile=true -o ./publish/linux-x64
+
+packaging/linux/build-deb.sh ./publish/linux-x64 1.2.3 amd64 ./dist   # Linux
+packaging/macos/build-pkg.sh ./publish/osx-arm64 1.2.3 ./dist         # macOS
+```
+
+The MSI can only be built on Windows. `.github/workflows/release.yml` does all
+six targets from one tag.
 
 ---
 
@@ -121,7 +179,9 @@ and that is indistinguishable from a code fault until you can see the values.
 
 On **Linux** the service verbs exit 1 by design — there is no systemd generator
 in the kernel's service host. `run` is the supported path there and stops
-cleanly on SIGTERM; write a unit that invokes it.
+cleanly on SIGTERM. The unit that invokes it is
+[`packaging/linux/hkm-hospital-node.service`](packaging/linux/hkm-hospital-node.service),
+and the `.deb` installs it for you.
 
 ### Configuration
 
@@ -161,7 +221,7 @@ produce.
 | `HMS_TLS_PFX` / `_PASSWORD` | — | A PKCS#12 certificate to serve. |
 | `HMS_TLS_CERT_FILE` / `_KEY_FILE` | — | A PEM pair, the form an internal CA or certbot hands out. |
 | `HMS_HTTP_ALLOW_PLAINTEXT_LAN` | `false` | Serve the network unencrypted. Named in the banner and logged as a warning on every start. |
-| `HMS_SYNC_PEER_URL` | — | The cloud's base URL. Empty means this node never dials out — **and that nobody can sign in on it**, since a credential is only ever verified there. |
+| `HMS_SYNC_PEER_URL` | `https://hkm-hsm.com` in the shipped `.env.example`, empty in code | The cloud's base URL; production is `https://hkm-hsm.com`, the same for every branch. Empty means this node never dials out — **and that nobody can sign in on it**, since a credential is only ever verified there. |
 | `HMS_SYNC_KEY` | — | This branch's own sync key, issued by the cloud (SYNC-10). |
 | `HMS_SYNC_BATCH` | `500` | Rows per exchange, approximately — a revision is indivisible. |
 | `HMS_SYNC_INTERVAL_SECONDS` | `300` | `0` turns the timer off. |
@@ -525,31 +585,71 @@ rather than written in a comment that a new action would not disturb.
 
 ### Prerequisites
 
-The .NET 10 SDK, and the kernel and plugin packages. Those come from
-[nuget.org](https://www.nuget.org) by default, with the organisation's own feed
-as a second source for a version that has just been tagged — both are configured
-in `NuGet.config` and neither needs anything from you.
+The .NET 10 SDK, and the kernel and its nine plugins.
+
+**Those packages are not on nuget.org yet.** Every one of them 404s there today.
+They are published only to the organisation's own GitHub feed, which is
+configured in `NuGet.config` — and GitHub Packages refuses an anonymous read
+even for a public package, so a restore needs a token:
+
+```bash
+# A classic token carrying read:packages and nothing else:
+#   https://github.com/settings/tokens/new?scopes=read:packages
+dotnet nuget update source github \
+  --username "$USER" --password "$GITHUB_PACKAGES_TOKEN" \
+  --store-password-in-clear-text --configfile NuGet.config
+```
+
+`--store-password-in-clear-text` writes the token into `NuGet.config`, which is
+tracked — so either keep that edit out of a commit, or pass `--configfile` a copy
+outside the repository. In CI the same step reads `PACKAGES_READ_TOKEN`, falling
+back to the run's own `GITHUB_TOKEN`; `.github/workflows/ci.yml` records which
+of the two works when.
+
+nuget.org stays mapped for these ids in `NuGet.config` so the public copy is
+reachable the day it is pushed, with no edit here.
 
 **Iterating on the kernel itself** is the one case that needs more. Build the
-kernel's local feed and add it as an extra source for as long as you need it:
+kernel's local feed, then add it to `NuGet.config` for as long as you need it:
 
 ```bash
 # The kernel, into its own feed. Each plugin lives in its own repository and
 # packs itself the same way, into whichever directory you point its pack at.
 ( cd ../../C# && ./pack.sh )
-
-dotnet nuget add source "$PWD/../../C#/artifacts/feed" \
-    -n hkm-local --configfile NuGet.config
-dotnet nuget locals global-packages --clear            # or the cache wins
-
-# ... build and test as usual ...
-
-dotnet nuget remove source hkm-local --configfile NuGet.config
 ```
 
-That source is deliberately **not** committed. A local source that does not
-exist is `NU1301`, a hard restore failure — so committing one would mean nobody
-could clone this repository and build it, and CI could never run at all.
+```xml
+<!-- NuGet.config, two edits, BOTH of them required -->
+<packageSources>
+  ...
+  <add key="hkm-local" value="/absolute/path/to/C#/artifacts/feed" />
+</packageSources>
+
+<packageSourceMapping>
+  <packageSource key="hkm-local">
+    <package pattern="AlfacodeTeam.*" />
+    <package pattern="Hkm.Plugin.*" />
+  </packageSource>
+  ...
+</packageSourceMapping>
+```
+
+```bash
+dotnet nuget locals global-packages --clear   # or the cached 0.1.0 wins
+```
+
+**`dotnet nuget add source` on its own is not enough, and fails in a way that
+reads like the feed is empty.** Package source mapping considers only the
+sources carrying the longest matching pattern for a package id, so a source
+with no pattern of its own is never consulted for `AlfacodeTeam.*` — and the
+error is `NU1101: unable to find package AlfacodeTeam.ServicePlatform.Kernel`,
+naming a package that is sitting in the feed you just built. The CLI has no
+flag for the mapping; it has to be the XML.
+
+Undo it by deleting both edits again. The source is deliberately **not**
+committed: a local source that does not exist is `NU1301`, a hard restore
+failure, so committing one would mean nobody could clone this repository and
+build it, and CI could never run at all.
 
 See the [kernel repository](https://github.com/AlfaCode-Team/AlfacodeTeam.ServicePlatform)
 for per-OS SDK setup (macOS, Windows, Kali).

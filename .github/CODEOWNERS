@@ -1,0 +1,11 @@
+# Every pull request is reviewed by the maintainers.
+#
+# A path listed later wins, so the specific entries below override the catch-all.
+*                       @hakeemRash
+
+# The places where a wrong change is expensive and quiet.
+/src/Hospital.Data/Schema/      @hakeemRash
+/src/Hospital.Sync/             @hakeemRash
+/installer/                     @hakeemRash
+/.github/workflows/             @hakeemRash
+/SECURITY.md                    @hakeemRash

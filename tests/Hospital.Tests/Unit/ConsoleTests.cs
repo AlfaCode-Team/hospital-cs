@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -234,6 +235,166 @@ public static class ConsoleTests
          * rows for ever. Both are quiet, and both are a receptionist concluding
          * a patient is not on record. This test is the only thing that notices.
          */
+        /*
+         * THE DESTRUCTIVE ACTION MUST ASK.
+         *
+         * `cancelled` is in VisitStatus.Onward from every non-final status, so
+         * the server sends it in nextStatuses alongside "Lab done" and the
+         * console drew it in the same btn-small. [Cancelled] = [] and IsFinal
+         * true, so the visit can never be reopened — one mis-tap at a reception
+         * desk cost a visit and its number. Removing a PRINTER asked for
+         * confirmation; this did not.
+         */
+        tests.Add("console", "cancelling a visit asks first and is styled as destructive", async () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            var move = Regex.Match(js, @"function moveVisit\s*\([^)]*\)\s*\{(.*?)\n  \}", RegexOptions.Singleline);
+
+            Assert.True(move.Success, "moveVisit() is no longer declared the way this test finds it.");
+
+            Assert.True(
+                move.Groups[1].Value.Contains("window.confirm", StringComparison.Ordinal),
+                "moveVisit() no longer calls window.confirm. Cancelling a visit is the only "
+                + "irreversible action on this console — VisitStatus has [Cancelled] = [] and "
+                + "IsFinal true — and it sits in the ordinary \"Send to\" row beside the step "
+                + "somebody meant to take. If the confirmation has moved, move this test with it.");
+
+            Assert.True(
+                move.Groups[1].Value.Contains("'cancelled'", StringComparison.Ordinal),
+                "moveVisit() confirms, but no longer on 'cancelled' specifically. A prompt on "
+                + "every queue move would be trained away within a shift.");
+
+            Assert.True(
+                js.Contains("btn-danger", StringComparison.Ordinal),
+                "Nothing in the console uses btn-danger any more. Cancel and Void vitals were "
+                + "drawn in the same btn-small as the ordinary next step.");
+
+            await Task.CompletedTask;
+        });
+
+        /*
+         * NO BUTTON MAY ANSWER 403.
+         *
+         * VisitStatus.NextFrom(status) takes no roles, so nextStatuses is the
+         * same list for everybody — while VisitService calls
+         * permit.Require("visits", AccessLevel.Create) before it ever consults
+         * MayMove. Drawn ungated, owner, bloodbank and records (visits: view)
+         * each got a row of buttons where every one failed.
+         */
+        tests.Add("console", "the Send to buttons are gated on visits:create", async () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            var gated = Regex.IsMatch(
+                js,
+                @"may\(\s*'visits'\s*,\s*'create'\s*\)\s*\?\s*\(?\s*visit\.nextStatuses");
+
+            Assert.True(
+                gated,
+                "The \"Send to\" group is drawn from visit.nextStatuses without checking "
+                + "may('visits', 'create'). VisitService refuses the move for any role holding "
+                + "only visits:view — owner, bloodbank and records — so every button in that "
+                + "row answers 403 for them, which is the exact thing applyPermissions() "
+                + "exists to prevent.");
+
+            await Task.CompletedTask;
+        });
+
+        /*
+         * THE SAME DEFECT, IN THE OTHER CONTROL THAT MOVES A VISIT.
+         *
+         * maySendAnywhere() checked SRS 4.2's role list alone — and owner is on
+         * that list while holding only visits:view. So an owner was offered
+         * "Elsewhere…" and every queue behind it, all of which the node then
+         * refuses at permit.Require("visits", AccessLevel.Create). A role list
+         * standing in for the permission the server actually checks is the
+         * shape of this bug; both gates have to be present.
+         */
+        tests.Add("console", "the manual send checks the permission, not just the role", async () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            var body = Regex.Match(
+                js,
+                @"function maySendAnywhere\s*\(\s*\)\s*\{(.*?)\n  \}",
+                RegexOptions.Singleline);
+
+            Assert.True(body.Success, "maySendAnywhere() is no longer declared the way this test finds it.");
+
+            Assert.True(
+                Regex.IsMatch(body.Groups[1].Value, @"may\(\s*'visits'\s*,\s*'create'\s*\)"),
+                "maySendAnywhere() decides on the role list alone. owner is in "
+                + "MAY_SEND_ANYWHERE and holds only visits:view, so \"Elsewhere…\" and every "
+                + "queue behind it answer 403 — the same defect the \"Send to\" group had.");
+
+            await Task.CompletedTask;
+        });
+
+        /*
+         * ONE VOCABULARY FOR ELAPSED TIME.
+         *
+         * waiting() returned hours with no ceiling, so a week-old visit read
+         * "170 h" on the same row as "taken 7 days ago" from ago().
+         */
+        tests.Add("console", "a long wait is said in days, as ago() already said it", async () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            var waiting = Regex.Match(js, @"function waiting\s*\([^)]*\)\s*\{(.*?)\n  \}", RegexOptions.Singleline);
+
+            Assert.True(waiting.Success, "waiting() is no longer declared the way this test finds it.");
+
+            Assert.True(
+                waiting.Groups[1].Value.Contains("day", StringComparison.Ordinal),
+                "waiting() never says \"day\". It returned bare hours past its 8-hour branch, "
+                + "so a visit left open over a weekend read \"170 h\" while the vitals line on "
+                + "the same row said \"taken 7 days ago\" — one duration, two renderings.");
+
+            await Task.CompletedTask;
+        });
+
+        /*
+         * THE PERMISSION LIST NAMES ONLY WHAT THIS CONSOLE DRAWS.
+         *
+         * The cloud's matrix covers 28 modules; this node has four tabs. Printed
+         * raw, it told a lab technician she could reach "bloodbank (create)" and
+         * a records officer "dhis2 (all)" — fifteen promises, three tabs.
+         */
+        tests.Add("console", "every module offered on This node is one the console gates on", async () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            var declared = Regex.Match(js, @"NODE_MODULES\s*=\s*\[(.*?)\]", RegexOptions.Singleline);
+
+            Assert.True(declared.Success, "The console no longer declares NODE_MODULES.");
+
+            var listed = Regex.Matches(declared.Groups[1].Value, @"'([a-z]+)'")
+                .Select(m => m.Groups[1].Value)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var gatedOn = Regex.Matches(js, @"may\(\s*'([a-z]+)'")
+                .Select(m => m.Groups[1].Value)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var promised = listed.Except(gatedOn).OrderBy(x => x, StringComparer.Ordinal).ToList();
+
+            Assert.True(
+                promised.Count == 0,
+                $"\"On this console you may\" offers [{string.Join(", ", promised)}], which no "
+                + "may() call anywhere in the console gates on — so it names a capability with "
+                + "no screen behind it. That is what the raw matrix dump did.");
+
+            var hidden = gatedOn.Except(listed).OrderBy(x => x, StringComparer.Ordinal).ToList();
+
+            Assert.True(
+                hidden.Count == 0,
+                $"The console gates on [{string.Join(", ", hidden)}] but never lists it, so "
+                + "somebody refused a control has no way to see why.");
+
+            await Task.CompletedTask;
+        });
+
         tests.Add("console", "the console's search ceiling is the repository's", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();

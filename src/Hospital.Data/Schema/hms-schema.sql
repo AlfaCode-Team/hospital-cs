@@ -1,6 +1,15 @@
 -- The hospital tenant schema, lifted verbatim from a provisioned PHP tenant
 -- database so a local row has exactly the columns the cloud expects.
--- Generated from PROJECTS/hospital/database/tenants/demo.sqlite
+-- Generated from PROJECTS/hospital/database/tenants/hkmnode.sqlite
+--
+-- The seven December 2026 department modules (clinical coding, radiology,
+-- maternity, theatre, blood bank, mobile money, DHIS2) were added on
+-- 2026-12-15 so this node can serve their screens offline. Their tables are
+-- lifted from the same tenant the node syncs with, which carries every
+-- migration except `2026_12_15_000001_add_line_no_to_line_items` -- so the
+-- six `*_items` tables below keep the `line_no` THIS file already had and
+-- the tenant dump does not. Never regenerate this file wholesale from a
+-- tenant database: it would drop that column and the index on it.
 
 CREATE TABLE "hms_access_grants" (
     "id" TEXT NOT NULL,
@@ -74,6 +83,40 @@ CREATE TABLE "hms_admissions" (
     "charged_at" TEXT,
     "charged_amount" INTEGER NOT NULL DEFAULT 0,
     "charged_days" INTEGER NOT NULL DEFAULT 0,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_anc_visits" (
+    "id" TEXT NOT NULL,
+    "pregnancy_id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "contact_no" INTEGER NOT NULL,
+    "contact_date" TEXT NOT NULL,
+    "gestation_weeks" INTEGER NOT NULL,
+    "fundal_height_cm" INTEGER,
+    "presentation" TEXT,
+    "fetal_heart_rate" INTEGER,
+    "iptp_dose" INTEGER,
+    "tt_dose" INTEGER,
+    "iron_folate_given" INTEGER NOT NULL DEFAULT 0,
+    "itn_given" INTEGER NOT NULL DEFAULT 0,
+    "hiv_test_done" INTEGER NOT NULL DEFAULT 0,
+    "hiv_result_known" INTEGER NOT NULL DEFAULT 0,
+    "syphilis_test_done" INTEGER NOT NULL DEFAULT 0,
+    "next_appointment_on" TEXT,
+    "notes" TEXT,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -311,6 +354,7 @@ CREATE TABLE "hms_bill_items" (
     "unit_price" INTEGER NOT NULL DEFAULT 0,
     "line_total" INTEGER NOT NULL DEFAULT 0,
     "unit_cost" INTEGER NOT NULL DEFAULT 0,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -349,6 +393,174 @@ CREATE TABLE "hms_bills" (
     "created_by" TEXT,
     "updated_at" TEXT NOT NULL,
     "updated_by" TEXT, "payer_id" TEXT, "scheme_id" TEXT, "member_id" TEXT, "payer_amount" INTEGER NOT NULL DEFAULT 0, "copay_amount" INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_births" (
+    "id" TEXT NOT NULL,
+    "delivery_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "birth_order" INTEGER NOT NULL,
+    "birth_at" TEXT NOT NULL,
+    "sex" TEXT NOT NULL,
+    "outcome" TEXT NOT NULL,
+    "birth_weight_g" INTEGER,
+    "apgar_1" INTEGER,
+    "apgar_5" INTEGER,
+    "resuscitation_required" INTEGER NOT NULL DEFAULT 0,
+    "congenital_abnormality" TEXT,
+    "breastfed_within_1h" INTEGER,
+    "bcg_given" INTEGER NOT NULL DEFAULT 0,
+    "polio0_given" INTEGER NOT NULL DEFAULT 0,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_blood_component_prices" (
+    "id" TEXT NOT NULL,
+    "component" TEXT NOT NULL,
+    "service_id" TEXT NOT NULL,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_blood_donations" (
+    "id" TEXT NOT NULL,
+    "donor_id" TEXT NOT NULL,
+    "collected_at" TEXT NOT NULL,
+    "collected_by" TEXT,
+    "volume_ml" INTEGER NOT NULL,
+    "blood_group" TEXT NOT NULL,
+    "rhesus" TEXT NOT NULL,
+    "screen_hiv" TEXT NOT NULL DEFAULT 'not_tested',
+    "screen_hepatitis_b" TEXT NOT NULL DEFAULT 'not_tested',
+    "screen_hepatitis_c" TEXT NOT NULL DEFAULT 'not_tested',
+    "screen_syphilis" TEXT NOT NULL DEFAULT 'not_tested',
+    "screened_at" TEXT,
+    "screened_by" TEXT,
+    "release_decision" TEXT NOT NULL DEFAULT 'pending',
+    "decision_reason" TEXT,
+    "notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_blood_donors" (
+    "id" TEXT NOT NULL,
+    "donor_no" TEXT NOT NULL,
+    "full_name" TEXT NOT NULL,
+    "date_of_birth" TEXT NOT NULL,
+    "sex" TEXT NOT NULL,
+    "blood_group" TEXT,
+    "rhesus" TEXT,
+    "phone" TEXT,
+    "address" TEXT,
+    "donor_type" TEXT NOT NULL DEFAULT 'voluntary',
+    "last_donated_on" TEXT,
+    "is_deferred" INTEGER NOT NULL DEFAULT 0,
+    "deferred_until" TEXT,
+    "deferral_reason" TEXT,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "status_reason" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_blood_requests" (
+    "id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "requested_by" TEXT,
+    "component" TEXT NOT NULL,
+    "units_requested" INTEGER NOT NULL,
+    "units_issued" INTEGER NOT NULL DEFAULT 0,
+    "indication" TEXT NOT NULL,
+    "urgency" TEXT NOT NULL DEFAULT 'routine',
+    "required_by" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'requested',
+    "cancelled_at" TEXT,
+    "cancelled_by" TEXT,
+    "cancel_reason" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_blood_units" (
+    "id" TEXT NOT NULL,
+    "donation_id" TEXT NOT NULL,
+    "unit_no" TEXT NOT NULL,
+    "component" TEXT NOT NULL,
+    "blood_group" TEXT NOT NULL,
+    "rhesus" TEXT NOT NULL,
+    "volume_ml" INTEGER NOT NULL,
+    "collected_on" TEXT NOT NULL,
+    "expires_on" TEXT NOT NULL,
+    "storage_location" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'quarantine',
+    "discard_reason" TEXT,
+    "reserved_for_request_id" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
     PRIMARY KEY ("id")
 );
 
@@ -436,6 +648,223 @@ CREATE TABLE "hms_consultations" (
     PRIMARY KEY ("id")
 );
 
+CREATE TABLE "hms_crossmatches" (
+    "id" TEXT NOT NULL,
+    "request_id" TEXT NOT NULL,
+    "unit_id" TEXT NOT NULL,
+    "patient_blood_group" TEXT NOT NULL,
+    "patient_rhesus" TEXT NOT NULL,
+    "method" TEXT NOT NULL,
+    "result" TEXT NOT NULL,
+    "valid_until" TEXT NOT NULL,
+    "crossmatched_by" TEXT,
+    "crossmatched_at" TEXT NOT NULL,
+    "notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_deliveries" (
+    "id" TEXT NOT NULL,
+    "pregnancy_id" TEXT NOT NULL,
+    "admission_id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "labour_onset_at" TEXT,
+    "delivered_at" TEXT NOT NULL,
+    "mode" TEXT NOT NULL,
+    "place" TEXT NOT NULL,
+    "conducted_by_id" TEXT,
+    "conducted_by_name" TEXT,
+    "first_stage_minutes" INTEGER,
+    "second_stage_minutes" INTEGER,
+    "third_stage_minutes" INTEGER,
+    "blood_loss_ml" INTEGER,
+    "placenta_complete" INTEGER,
+    "perineal_tear" TEXT,
+    "complications" TEXT,
+    "maternal_outcome" TEXT NOT NULL DEFAULT 'alive',
+    "maternal_death_reason" TEXT,
+    "referral_id" TEXT,
+    "charged_amount" INTEGER NOT NULL DEFAULT 0,
+    "charged_sources" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_dhis2_connections" (
+    "id" TEXT NOT NULL,
+    "base_url" TEXT NOT NULL,
+    "auth_mode" TEXT NOT NULL,
+    "username" TEXT,
+    "secret_enc" TEXT NOT NULL,
+    "secret_hint" TEXT NOT NULL,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_dhis2_datasets" (
+    "id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "period_type" TEXT NOT NULL,
+    "dhis2_dataset_uid" TEXT NOT NULL,
+    "org_unit_uid" TEXT NOT NULL,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_dhis2_elements" (
+    "id" TEXT NOT NULL,
+    "dataset_id" TEXT NOT NULL,
+    "dhis2_element_uid" TEXT NOT NULL,
+    "category_option_combo_uid" TEXT,
+    "label" TEXT NOT NULL,
+    "source_key" TEXT NOT NULL,
+    "source_filters" TEXT,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_dhis2_report_values" (
+    "id" TEXT NOT NULL,
+    "report_id" TEXT NOT NULL,
+    "element_id" TEXT NOT NULL,
+    "element_label" TEXT NOT NULL,
+    "dhis2_element_uid" TEXT NOT NULL,
+    "category_option_combo_uid" TEXT,
+    "source_key" TEXT NOT NULL,
+    "computed_value" INTEGER,
+    "unavailable_reason" TEXT,
+    "override_value" INTEGER,
+    "override_reason" TEXT,
+    "overridden_at" TEXT,
+    "overridden_by" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_dhis2_reports" (
+    "id" TEXT NOT NULL,
+    "dataset_id" TEXT NOT NULL,
+    "dataset_code" TEXT NOT NULL,
+    "dataset_name" TEXT NOT NULL,
+    "dhis2_dataset_uid" TEXT NOT NULL,
+    "org_unit_uid" TEXT NOT NULL,
+    "period" TEXT NOT NULL,
+    "period_from" TEXT NOT NULL,
+    "period_to" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "generated_at" TEXT NOT NULL,
+    "generated_by" TEXT,
+    "submitted_at" TEXT,
+    "submitted_by" TEXT,
+    "responded_at" TEXT,
+    "responded_by" TEXT,
+    "response_text" TEXT,
+    "rejection_reason" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_diagnoses" (
+    "id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "icd10_code" TEXT NOT NULL,
+    "icd10_title" TEXT NOT NULL,
+    "icd10_chapter" TEXT NOT NULL,
+    "diagnosis_type" TEXT NOT NULL,
+    "certainty" TEXT NOT NULL,
+    "onset_on" TEXT,
+    "notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
 CREATE TABLE "hms_expenses" (
     "id" TEXT NOT NULL,
     "spent_on" TEXT NOT NULL,
@@ -471,6 +900,107 @@ CREATE TABLE "hms_followups" (
     "contacted_at" TEXT,
     "contacted_by" TEXT,
     "outcome" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_icd10_codes" (
+    "id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "chapter" TEXT NOT NULL,
+    "block" TEXT,
+    "is_billable" INTEGER NOT NULL DEFAULT 0,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_imaging_modalities" (
+    "id" TEXT NOT NULL,
+    "service_id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "modality_type" TEXT NOT NULL,
+    "body_region" TEXT,
+    "preparation" TEXT,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_imaging_orders" (
+    "id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "modality_id" TEXT NOT NULL,
+    "study_name" TEXT NOT NULL,
+    "modality_type" TEXT NOT NULL,
+    "clinical_indication" TEXT NOT NULL,
+    "urgency" TEXT NOT NULL DEFAULT 'routine',
+    "status" TEXT NOT NULL DEFAULT 'requested',
+    "requested_by" TEXT,
+    "requested_at" TEXT NOT NULL,
+    "scheduled_at" TEXT,
+    "performed_by" TEXT,
+    "performed_at" TEXT,
+    "notes" TEXT,
+    "cancelled_by" TEXT,
+    "cancelled_at" TEXT,
+    "cancel_reason" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_imaging_reports" (
+    "id" TEXT NOT NULL,
+    "order_id" TEXT NOT NULL,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "findings" TEXT NOT NULL,
+    "impression" TEXT NOT NULL,
+    "recommendation" TEXT,
+    "amendment_reason" TEXT,
+    "reported_by" TEXT,
+    "reported_at" TEXT NOT NULL,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -754,6 +1284,73 @@ CREATE TABLE "hms_messages" (
     PRIMARY KEY ("id")
 );
 
+CREATE TABLE "hms_momo_providers" (
+    "id" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "display_name" TEXT NOT NULL,
+    "environment" TEXT NOT NULL,
+    "shortcode" TEXT,
+    "api_base_url" TEXT NOT NULL,
+    "client_id" TEXT,
+    "client_secret_enc" TEXT NOT NULL,
+    "subscription_key_enc" TEXT,
+    "secret_hint" TEXT NOT NULL,
+    "callback_base_url" TEXT NOT NULL,
+    "callback_token_hash" TEXT NOT NULL,
+    "callback_token_hint" TEXT NOT NULL,
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "last_verified_at" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_momo_transactions" (
+    "id" TEXT NOT NULL,
+    "our_reference" TEXT NOT NULL,
+    "client_key" TEXT NOT NULL,
+    "provider_id" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "direction" TEXT NOT NULL DEFAULT 'collection',
+    "external_reference" TEXT,
+    "payer_phone" TEXT NOT NULL,
+    "amount" INTEGER NOT NULL,
+    "currency" TEXT NOT NULL DEFAULT 'UGX',
+    "bill_id" TEXT NOT NULL,
+    "visit_id" TEXT,
+    "shift_id" TEXT,
+    "status" TEXT NOT NULL,
+    "status_message" TEXT,
+    "payment_id" TEXT,
+    "initiated_by" TEXT,
+    "initiated_at" TEXT NOT NULL,
+    "settled_at" TEXT,
+    "callback_payload" TEXT,
+    "reconciled_by" TEXT,
+    "reconciled_at" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
 CREATE TABLE "hms_notices" (
     "id" TEXT NOT NULL,
     "title" TEXT NOT NULL,
@@ -838,6 +1435,57 @@ CREATE TABLE "hms_nursing_rounds" (
     PRIMARY KEY ("id")
 );
 
+CREATE TABLE "hms_operation_note_amendments" (
+    "id" TEXT NOT NULL,
+    "note_id" TEXT NOT NULL,
+    "field" TEXT NOT NULL,
+    "old_value" TEXT,
+    "new_value" TEXT,
+    "reason" TEXT NOT NULL,
+    "amended_by" TEXT,
+    "amended_at" TEXT NOT NULL,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_operation_notes" (
+    "id" TEXT NOT NULL,
+    "case_id" TEXT NOT NULL,
+    "findings" TEXT NOT NULL,
+    "procedure_performed" TEXT NOT NULL,
+    "differs_from_planned" INTEGER NOT NULL DEFAULT 0,
+    "implants" TEXT,
+    "specimens" TEXT,
+    "blood_loss_ml" INTEGER,
+    "complications" TEXT,
+    "post_op_instructions" TEXT,
+    "written_by" TEXT,
+    "written_at" TEXT NOT NULL,
+    "amendment_count" INTEGER NOT NULL DEFAULT 0,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
 CREATE TABLE "hms_package_items" (
     "id" TEXT NOT NULL,
     "package_id" TEXT NOT NULL,
@@ -845,6 +1493,7 @@ CREATE TABLE "hms_package_items" (
     "item_id" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "quantity" INTEGER NOT NULL DEFAULT 1,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -867,6 +1516,28 @@ CREATE TABLE "hms_packages" (
     "price" INTEGER NOT NULL DEFAULT 0,
     "validity_days" INTEGER NOT NULL DEFAULT 0,
     "is_active" INTEGER NOT NULL DEFAULT 1,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_password_resets" (
+    "id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "token_hash" TEXT NOT NULL,
+    "purpose" TEXT NOT NULL DEFAULT 'reset',
+    "expires_at" TEXT NOT NULL,
+    "used_at" TEXT,
+    "requested_ip" TEXT,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1149,6 +1820,41 @@ CREATE TABLE "hms_pos_carts" (
     PRIMARY KEY ("id")
 );
 
+CREATE TABLE "hms_postnatal_visits" (
+    "id" TEXT NOT NULL,
+    "delivery_id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "contact_date" TEXT NOT NULL,
+    "day_since_delivery" INTEGER NOT NULL,
+    "maternal_temp_c" REAL,
+    "maternal_pulse" INTEGER,
+    "maternal_bp" TEXT,
+    "uterus" TEXT,
+    "lochia" TEXT,
+    "maternal_notes" TEXT,
+    "newborn_weight_g" INTEGER,
+    "newborn_feeding" TEXT,
+    "cord" TEXT,
+    "jaundice" INTEGER NOT NULL DEFAULT 0,
+    "newborn_notes" TEXT,
+    "family_planning" TEXT,
+    "counselling_given" INTEGER NOT NULL DEFAULT 0,
+    "counselling_notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
 CREATE TABLE "hms_preauthorizations" (
     "id" TEXT NOT NULL,
     "preauth_no" TEXT NOT NULL,
@@ -1182,6 +1888,39 @@ CREATE TABLE "hms_preauthorizations" (
     PRIMARY KEY ("id")
 );
 
+CREATE TABLE "hms_pregnancies" (
+    "id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "gravida" INTEGER NOT NULL,
+    "para" INTEGER NOT NULL DEFAULT 0,
+    "lmp" TEXT,
+    "edd" TEXT NOT NULL,
+    "edd_source" TEXT NOT NULL,
+    "edd_scan_date" TEXT,
+    "edd_revised_from" TEXT,
+    "edd_revision_reason" TEXT,
+    "edd_revised_at" TEXT,
+    "high_risk" INTEGER NOT NULL DEFAULT 0,
+    "risk_factors" TEXT,
+    "blood_group" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'active',
+    "closed_at" TEXT,
+    "outcome_note" TEXT,
+    "notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
 CREATE TABLE "hms_prescription_items" (
     "id" TEXT NOT NULL,
     "prescription_id" TEXT NOT NULL,
@@ -1194,6 +1933,7 @@ CREATE TABLE "hms_prescription_items" (
     "unit_price" INTEGER NOT NULL DEFAULT 0,
     "dispensed" INTEGER NOT NULL DEFAULT 0,
     "dispensed_quantity" INTEGER NOT NULL DEFAULT 0,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1332,6 +2072,7 @@ CREATE TABLE "hms_purchase_order_items" (
     "received_quantity" INTEGER NOT NULL DEFAULT 0,
     "unit_cost" INTEGER NOT NULL DEFAULT 0,
     "notes" TEXT,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1735,6 +2476,7 @@ CREATE TABLE "hms_stock_transfer_items" (
     "issued_quantity" INTEGER NOT NULL DEFAULT 0,
     "received_quantity" INTEGER NOT NULL DEFAULT 0,
     "notes" TEXT,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -1797,6 +2539,194 @@ CREATE TABLE "hms_sync_state" (
     PRIMARY KEY ("id")
 );
 
+CREATE TABLE "hms_theatre_cases" (
+    "id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "admission_id" TEXT,
+    "theatre_id" TEXT NOT NULL,
+    "procedure_order_id" TEXT,
+    "procedure_id" TEXT,
+    "planned_procedure" TEXT NOT NULL,
+    "laterality" TEXT NOT NULL,
+    "surgeon_id" TEXT,
+    "anaesthetist_id" TEXT,
+    "scrub_nurse_id" TEXT,
+    "anaesthesia_type" TEXT NOT NULL,
+    "priority" TEXT NOT NULL DEFAULT 'elective',
+    "scheduled_start" TEXT NOT NULL,
+    "scheduled_end" TEXT NOT NULL,
+    "estimated_minutes" INTEGER NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'booked',
+    "actual_start" TEXT,
+    "actual_end" TEXT,
+    "charged_at" TEXT,
+    "cancelled_at" TEXT,
+    "cancelled_by" TEXT,
+    "cancel_reason" TEXT,
+    "postponed_at" TEXT,
+    "postponed_by" TEXT,
+    "postpone_reason" TEXT,
+    "blood_request_id" TEXT,
+    "notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_theatre_checklists" (
+    "id" TEXT NOT NULL,
+    "case_id" TEXT NOT NULL,
+    "phase" TEXT NOT NULL,
+    "item_code" TEXT NOT NULL,
+    "answer" TEXT NOT NULL,
+    "notes" TEXT,
+    "completed_by" TEXT,
+    "completed_at" TEXT NOT NULL,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_theatre_consents" (
+    "id" TEXT NOT NULL,
+    "case_id" TEXT NOT NULL,
+    "consent_by" TEXT NOT NULL,
+    "consenter_name" TEXT NOT NULL,
+    "relationship" TEXT,
+    "procedure_explained" TEXT NOT NULL,
+    "risks_explained" INTEGER NOT NULL DEFAULT 0,
+    "witnessed_by" TEXT,
+    "consented_at" TEXT NOT NULL,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_theatre_counts" (
+    "id" TEXT NOT NULL,
+    "case_id" TEXT NOT NULL,
+    "item" TEXT NOT NULL,
+    "count_before" INTEGER NOT NULL,
+    "count_after" INTEGER NOT NULL,
+    "reconciled" INTEGER NOT NULL DEFAULT 0,
+    "notes" TEXT,
+    "counted_by" TEXT,
+    "counted_at" TEXT NOT NULL,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_theatres" (
+    "id" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "theatre_type" TEXT NOT NULL DEFAULT 'major',
+    "is_active" INTEGER NOT NULL DEFAULT 1,
+    "notes" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_transfusion_reactions" (
+    "id" TEXT NOT NULL,
+    "transfusion_id" TEXT NOT NULL,
+    "onset" TEXT NOT NULL,
+    "reaction_type" TEXT NOT NULL,
+    "severity" TEXT NOT NULL,
+    "action_taken" TEXT NOT NULL,
+    "reported_by" TEXT,
+    "reported_at" TEXT NOT NULL,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
+CREATE TABLE "hms_transfusions" (
+    "id" TEXT NOT NULL,
+    "request_id" TEXT NOT NULL,
+    "unit_id" TEXT NOT NULL,
+    "patient_id" TEXT NOT NULL,
+    "visit_id" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'issued',
+    "issued_by" TEXT,
+    "issued_at" TEXT NOT NULL,
+    "administered_by" TEXT,
+    "checked_by" TEXT,
+    "started_at" TEXT,
+    "completed_at" TEXT,
+    "volume_transfused_ml" INTEGER,
+    "observations" TEXT,
+    "branch_id" TEXT,
+    "rev" INTEGER NOT NULL DEFAULT 0,
+    "device_id" TEXT,
+    "is_voided" INTEGER NOT NULL DEFAULT 0,
+    "void_reason" TEXT,
+    "voided_by" TEXT,
+    "voided_at" TEXT,
+    "created_at" TEXT NOT NULL,
+    "created_by" TEXT,
+    "updated_at" TEXT NOT NULL,
+    "updated_by" TEXT,
+    PRIMARY KEY ("id")
+);
+
 CREATE TABLE "hms_user_roles" (
     "id" TEXT NOT NULL,
     "user_id" TEXT NOT NULL,
@@ -1837,6 +2767,12 @@ CREATE TABLE "hms_users" (
     "created_by" TEXT,
     "updated_at" TEXT NOT NULL,
     "updated_by" TEXT,
+    -- Added by the cloud's 2026_12_14_000001 migration, and LAST because an
+    -- ALTER appends. `hms_users` is a shared synced table, so a pulled row
+    -- carries this key: without the column the insert fails and the whole
+    -- shared-table pull with it. It is an address for password links, never a
+    -- credential, so SyncRedaction does not blank it.
+    "email" TEXT,
     PRIMARY KEY ("id")
 );
 
@@ -1847,6 +2783,7 @@ CREATE TABLE "hms_vendor_bill_items" (
     "account_code" TEXT NOT NULL,
     "description" TEXT NOT NULL,
     "amount" INTEGER NOT NULL DEFAULT 0,
+    "line_no" INTEGER NOT NULL DEFAULT 0,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
@@ -2017,6 +2954,7 @@ CREATE TABLE "hms_wards" (
     PRIMARY KEY ("id")
 );
 
+
 CREATE INDEX "idx_hms_grant_branch" ON "hms_access_grants" ("branch_id", "granted_at");
 CREATE INDEX "idx_hms_grant_live" ON "hms_access_grants" ("user_id", "expires_at");
 CREATE INDEX "idx_hms_grant_rev" ON "hms_access_grants" ("branch_id", "rev");
@@ -2030,6 +2968,10 @@ CREATE INDEX "idx_hms_admission_patient" ON "hms_admissions" ("patient_id", "adm
 CREATE INDEX "idx_hms_admission_rev" ON "hms_admissions" ("branch_id", "rev");
 CREATE INDEX "idx_hms_admission_visit" ON "hms_admissions" ("visit_id");
 CREATE UNIQUE INDEX "uq_hms_admission_no" ON "hms_admissions" ("branch_id", "admission_no");
+CREATE INDEX "idx_hms_anc_contact" ON "hms_anc_visits" ("pregnancy_id", "contact_no");
+CREATE INDEX "idx_hms_anc_report" ON "hms_anc_visits" ("branch_id", "contact_date");
+CREATE INDEX "idx_hms_anc_rev" ON "hms_anc_visits" ("branch_id", "rev");
+CREATE INDEX "idx_hms_anc_visit" ON "hms_anc_visits" ("visit_id");
 CREATE INDEX "idx_hms_appt_diary" ON "hms_appointments" ("branch_id", "starts_at");
 CREATE INDEX "idx_hms_appt_patient" ON "hms_appointments" ("patient_id", "starts_at");
 CREATE INDEX "idx_hms_appt_rev" ON "hms_appointments" ("branch_id", "rev");
@@ -2063,6 +3005,7 @@ CREATE INDEX "idx_hms_bed_ward" ON "hms_beds" ("ward_id", "is_active");
 CREATE UNIQUE INDEX "uq_hms_bed_no" ON "hms_beds" ("branch_id", "ward_id", "bed_no");
 CREATE INDEX "idx_hms_billitem_bill" ON "hms_bill_items" ("bill_id");
 CREATE INDEX "idx_hms_billitem_item" ON "hms_bill_items" ("item_type", "item_id");
+CREATE INDEX "idx_hms_billitem_line" ON "hms_bill_items" ("bill_id", "line_no");
 CREATE INDEX "idx_hms_billitem_rev" ON "hms_bill_items" ("branch_id", "rev");
 CREATE INDEX "idx_hms_billitem_source" ON "hms_bill_items" ("source_id");
 CREATE INDEX "idx_hms_bill_patient" ON "hms_bills" ("patient_id");
@@ -2070,6 +3013,29 @@ CREATE INDEX "idx_hms_bill_rev" ON "hms_bills" ("branch_id", "rev");
 CREATE INDEX "idx_hms_bill_status" ON "hms_bills" ("branch_id", "status", "created_at");
 CREATE INDEX "idx_hms_bill_visit" ON "hms_bills" ("visit_id");
 CREATE UNIQUE INDEX "uq_hms_bill_no" ON "hms_bills" ("branch_id", "bill_no");
+CREATE INDEX "idx_hms_birth_patient" ON "hms_births" ("patient_id");
+CREATE INDEX "idx_hms_birth_report" ON "hms_births" ("branch_id", "birth_at", "outcome");
+CREATE INDEX "idx_hms_birth_rev" ON "hms_births" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_birth_order" ON "hms_births" ("delivery_id", "birth_order");
+CREATE INDEX "idx_hms_bb_price_rev" ON "hms_blood_component_prices" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_bb_price_component" ON "hms_blood_component_prices" ("branch_id", "component");
+CREATE INDEX "idx_hms_bb_donation_decision" ON "hms_blood_donations" ("branch_id", "release_decision");
+CREATE INDEX "idx_hms_bb_donation_donor" ON "hms_blood_donations" ("donor_id", "collected_at");
+CREATE INDEX "idx_hms_bb_donation_rev" ON "hms_blood_donations" ("branch_id", "rev");
+CREATE INDEX "idx_hms_bb_donor_active" ON "hms_blood_donors" ("branch_id", "is_active");
+CREATE INDEX "idx_hms_bb_donor_group" ON "hms_blood_donors" ("branch_id", "blood_group");
+CREATE INDEX "idx_hms_bb_donor_rev" ON "hms_blood_donors" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_bb_donor_no" ON "hms_blood_donors" ("branch_id", "donor_no");
+CREATE INDEX "idx_hms_bb_request_patient" ON "hms_blood_requests" ("patient_id");
+CREATE INDEX "idx_hms_bb_request_queue" ON "hms_blood_requests" ("branch_id", "status", "urgency", "required_by");
+CREATE INDEX "idx_hms_bb_request_rev" ON "hms_blood_requests" ("branch_id", "rev");
+CREATE INDEX "idx_hms_bb_request_visit" ON "hms_blood_requests" ("visit_id");
+CREATE INDEX "idx_hms_bb_unit_donation" ON "hms_blood_units" ("donation_id");
+CREATE INDEX "idx_hms_bb_unit_expiry" ON "hms_blood_units" ("branch_id", "status", "expires_on");
+CREATE INDEX "idx_hms_bb_unit_fridge" ON "hms_blood_units" ("branch_id", "component", "blood_group", "status");
+CREATE INDEX "idx_hms_bb_unit_reserved" ON "hms_blood_units" ("reserved_for_request_id");
+CREATE INDEX "idx_hms_bb_unit_rev" ON "hms_blood_units" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_bb_unit_no" ON "hms_blood_units" ("branch_id", "unit_no");
 CREATE INDEX "idx_hms_branch_rev" ON "hms_branches" ("branch_id", "rev");
 CREATE UNIQUE INDEX "uq_hms_branch_code" ON "hms_branches" ("code");
 CREATE UNIQUE INDEX "uq_hms_branch_sync_key" ON "hms_branches" ("sync_key_hash");
@@ -2082,6 +3048,30 @@ CREATE UNIQUE INDEX "uq_hms_claim_no" ON "hms_claims" ("branch_id", "claim_no");
 CREATE INDEX "idx_hms_consult_doctor" ON "hms_consultations" ("doctor_id", "started_at");
 CREATE INDEX "idx_hms_consult_rev" ON "hms_consultations" ("branch_id", "rev");
 CREATE INDEX "idx_hms_consult_visit" ON "hms_consultations" ("visit_id");
+CREATE INDEX "idx_hms_bb_xm_request" ON "hms_crossmatches" ("request_id");
+CREATE INDEX "idx_hms_bb_xm_rev" ON "hms_crossmatches" ("branch_id", "rev");
+CREATE INDEX "idx_hms_bb_xm_unit" ON "hms_crossmatches" ("unit_id", "result");
+CREATE INDEX "idx_hms_delivery_admission" ON "hms_deliveries" ("admission_id");
+CREATE INDEX "idx_hms_delivery_pregnancy" ON "hms_deliveries" ("pregnancy_id");
+CREATE INDEX "idx_hms_delivery_report" ON "hms_deliveries" ("branch_id", "mode", "delivered_at");
+CREATE INDEX "idx_hms_delivery_rev" ON "hms_deliveries" ("branch_id", "rev");
+CREATE INDEX "idx_hms_dhis2_connection_rev" ON "hms_dhis2_connections" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_dhis2_connection" ON "hms_dhis2_connections" ("branch_id");
+CREATE INDEX "idx_hms_dhis2_dataset_rev" ON "hms_dhis2_datasets" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_dhis2_dataset_code" ON "hms_dhis2_datasets" ("branch_id", "code");
+CREATE INDEX "idx_hms_dhis2_element_dataset" ON "hms_dhis2_elements" ("dataset_id");
+CREATE INDEX "idx_hms_dhis2_element_rev" ON "hms_dhis2_elements" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_dhis2_element" ON "hms_dhis2_elements" ("branch_id", "dataset_id", "dhis2_element_uid", "category_option_combo_uid");
+CREATE INDEX "idx_hms_dhis2_value_report" ON "hms_dhis2_report_values" ("report_id");
+CREATE INDEX "idx_hms_dhis2_value_rev" ON "hms_dhis2_report_values" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_dhis2_value" ON "hms_dhis2_report_values" ("report_id", "element_id");
+CREATE INDEX "idx_hms_dhis2_report_period" ON "hms_dhis2_reports" ("branch_id", "dataset_id", "period");
+CREATE INDEX "idx_hms_dhis2_report_rev" ON "hms_dhis2_reports" ("branch_id", "rev");
+CREATE INDEX "idx_hms_dhis2_report_status" ON "hms_dhis2_reports" ("branch_id", "status");
+CREATE INDEX "idx_hms_diagnosis_code" ON "hms_diagnoses" ("branch_id", "icd10_code");
+CREATE INDEX "idx_hms_diagnosis_patient" ON "hms_diagnoses" ("patient_id");
+CREATE INDEX "idx_hms_diagnosis_rev" ON "hms_diagnoses" ("branch_id", "rev");
+CREATE INDEX "idx_hms_diagnosis_visit" ON "hms_diagnoses" ("visit_id");
 CREATE INDEX "idx_hms_expense_category" ON "hms_expenses" ("category");
 CREATE INDEX "idx_hms_expense_date" ON "hms_expenses" ("branch_id", "spent_on");
 CREATE INDEX "idx_hms_expense_rev" ON "hms_expenses" ("branch_id", "rev");
@@ -2089,6 +3079,18 @@ CREATE INDEX "idx_hms_expense_shift" ON "hms_expenses" ("paid_from_shift_id");
 CREATE INDEX "idx_hms_followup_due" ON "hms_followups" ("branch_id", "status", "due_on");
 CREATE INDEX "idx_hms_followup_patient" ON "hms_followups" ("patient_id");
 CREATE INDEX "idx_hms_followup_rev" ON "hms_followups" ("branch_id", "rev");
+CREATE INDEX "idx_hms_icd10_active" ON "hms_icd10_codes" ("branch_id", "is_active");
+CREATE INDEX "idx_hms_icd10_chapter" ON "hms_icd10_codes" ("branch_id", "chapter");
+CREATE INDEX "idx_hms_icd10_rev" ON "hms_icd10_codes" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_icd10_code" ON "hms_icd10_codes" ("branch_id", "code");
+CREATE INDEX "idx_hms_imaging_mod_active" ON "hms_imaging_modalities" ("branch_id", "is_active");
+CREATE INDEX "idx_hms_imaging_mod_rev" ON "hms_imaging_modalities" ("branch_id", "rev");
+CREATE INDEX "idx_hms_imaging_mod_service" ON "hms_imaging_modalities" ("service_id");
+CREATE INDEX "idx_hms_imaging_queue" ON "hms_imaging_orders" ("branch_id", "status", "requested_at");
+CREATE INDEX "idx_hms_imaging_rev" ON "hms_imaging_orders" ("branch_id", "rev");
+CREATE INDEX "idx_hms_imaging_visit" ON "hms_imaging_orders" ("visit_id");
+CREATE INDEX "idx_hms_imaging_report_order" ON "hms_imaging_reports" ("order_id", "version");
+CREATE INDEX "idx_hms_imaging_report_rev" ON "hms_imaging_reports" ("branch_id", "rev");
 CREATE INDEX "idx_hms_journal_date" ON "hms_journal_entries" ("branch_id", "entry_date");
 CREATE INDEX "idx_hms_journal_rev" ON "hms_journal_entries" ("branch_id", "rev");
 CREATE INDEX "idx_hms_journal_source" ON "hms_journal_entries" ("source_type", "source_id");
@@ -2122,6 +3124,16 @@ CREATE INDEX "idx_hms_message_inbox" ON "hms_messages" ("to_user_id", "sent_at")
 CREATE INDEX "idx_hms_message_outbox" ON "hms_messages" ("from_user_id", "sent_at");
 CREATE INDEX "idx_hms_message_rev" ON "hms_messages" ("branch_id", "rev");
 CREATE INDEX "idx_hms_message_role" ON "hms_messages" ("to_role", "sent_at");
+CREATE INDEX "idx_hms_momo_prov_active" ON "hms_momo_providers" ("branch_id", "provider", "is_active");
+CREATE INDEX "idx_hms_momo_prov_rev" ON "hms_momo_providers" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_momo_callback" ON "hms_momo_providers" ("callback_token_hash");
+CREATE INDEX "idx_hms_momo_bill" ON "hms_momo_transactions" ("bill_id", "status");
+CREATE INDEX "idx_hms_momo_external" ON "hms_momo_transactions" ("external_reference");
+CREATE INDEX "idx_hms_momo_provider_when" ON "hms_momo_transactions" ("branch_id", "provider", "initiated_at");
+CREATE INDEX "idx_hms_momo_status_when" ON "hms_momo_transactions" ("branch_id", "status", "initiated_at");
+CREATE INDEX "idx_hms_momo_tx_rev" ON "hms_momo_transactions" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_momo_client_key" ON "hms_momo_transactions" ("client_key");
+CREATE UNIQUE INDEX "uq_hms_momo_ref" ON "hms_momo_transactions" ("our_reference");
 CREATE INDEX "idx_hms_notice_board" ON "hms_notices" ("branch_id", "posted_at");
 CREATE INDEX "idx_hms_notice_expiry" ON "hms_notices" ("branch_id", "expires_on");
 CREATE INDEX "idx_hms_notice_rev" ON "hms_notices" ("branch_id", "rev");
@@ -2132,12 +3144,20 @@ CREATE UNIQUE INDEX "uq_hms_sequence" ON "hms_number_sequences" ("branch_id", "k
 CREATE INDEX "idx_hms_round_admission" ON "hms_nursing_rounds" ("admission_id", "rounded_at");
 CREATE INDEX "idx_hms_round_branch" ON "hms_nursing_rounds" ("branch_id", "rounded_at");
 CREATE INDEX "idx_hms_round_rev" ON "hms_nursing_rounds" ("branch_id", "rev");
+CREATE INDEX "idx_hms_opnote_amend_note" ON "hms_operation_note_amendments" ("note_id");
+CREATE INDEX "idx_hms_opnote_amend_rev" ON "hms_operation_note_amendments" ("branch_id", "rev");
+CREATE INDEX "idx_hms_opnote_case" ON "hms_operation_notes" ("case_id");
+CREATE INDEX "idx_hms_opnote_differs" ON "hms_operation_notes" ("branch_id", "differs_from_planned");
+CREATE INDEX "idx_hms_opnote_rev" ON "hms_operation_notes" ("branch_id", "rev");
 CREATE INDEX "idx_hms_packageitem_item" ON "hms_package_items" ("item_type", "item_id");
+CREATE INDEX "idx_hms_packageitem_line" ON "hms_package_items" ("package_id", "line_no");
 CREATE INDEX "idx_hms_packageitem_package" ON "hms_package_items" ("package_id");
 CREATE INDEX "idx_hms_packageitem_rev" ON "hms_package_items" ("branch_id", "rev");
 CREATE INDEX "idx_hms_package_active" ON "hms_packages" ("branch_id", "is_active");
 CREATE INDEX "idx_hms_package_rev" ON "hms_packages" ("branch_id", "rev");
 CREATE UNIQUE INDEX "uq_hms_package_code" ON "hms_packages" ("branch_id", "code");
+CREATE INDEX "idx_hms_reset_user" ON "hms_password_resets" ("user_id", "used_at");
+CREATE UNIQUE INDEX "uq_hms_reset_token" ON "hms_password_resets" ("token_hash");
 CREATE INDEX "idx_hms_allergy_check" ON "hms_patient_allergies" ("patient_id", "substance_key");
 CREATE INDEX "idx_hms_allergy_medicine" ON "hms_patient_allergies" ("medicine_id");
 CREATE INDEX "idx_hms_allergy_patient" ON "hms_patient_allergies" ("patient_id");
@@ -2171,11 +3191,19 @@ CREATE INDEX "idx_hms_payment_shift" ON "hms_payments" ("shift_id");
 CREATE INDEX "idx_hms_payment_when" ON "hms_payments" ("branch_id", "paid_at");
 CREATE UNIQUE INDEX "uq_hms_receipt_no" ON "hms_payments" ("branch_id", "receipt_no");
 CREATE INDEX "idx_hms_cart_open" ON "hms_pos_carts" ("branch_id", "held_by", "resumed_at");
+CREATE INDEX "idx_hms_pnc_delivery" ON "hms_postnatal_visits" ("delivery_id", "day_since_delivery");
+CREATE INDEX "idx_hms_pnc_report" ON "hms_postnatal_visits" ("branch_id", "contact_date");
+CREATE INDEX "idx_hms_pnc_rev" ON "hms_postnatal_visits" ("branch_id", "rev");
+CREATE INDEX "idx_hms_pnc_visit" ON "hms_postnatal_visits" ("visit_id");
 CREATE INDEX "idx_hms_preauth_patient" ON "hms_preauthorizations" ("patient_id");
 CREATE INDEX "idx_hms_preauth_queue" ON "hms_preauthorizations" ("branch_id", "status", "requested_at");
 CREATE INDEX "idx_hms_preauth_rev" ON "hms_preauthorizations" ("branch_id", "rev");
 CREATE INDEX "idx_hms_preauth_visit" ON "hms_preauthorizations" ("visit_id");
 CREATE UNIQUE INDEX "uq_hms_preauth_no" ON "hms_preauthorizations" ("branch_id", "preauth_no");
+CREATE INDEX "idx_hms_pregnancy_patient" ON "hms_pregnancies" ("patient_id", "status");
+CREATE INDEX "idx_hms_pregnancy_register" ON "hms_pregnancies" ("branch_id", "status", "edd");
+CREATE INDEX "idx_hms_pregnancy_rev" ON "hms_pregnancies" ("branch_id", "rev");
+CREATE INDEX "idx_hms_prescitem_line" ON "hms_prescription_items" ("prescription_id", "line_no");
 CREATE INDEX "idx_hms_prescitem_med" ON "hms_prescription_items" ("medicine_id");
 CREATE INDEX "idx_hms_prescitem_presc" ON "hms_prescription_items" ("prescription_id");
 CREATE INDEX "idx_hms_prescitem_rev" ON "hms_prescription_items" ("branch_id", "rev");
@@ -2191,6 +3219,7 @@ CREATE INDEX "idx_hms_proc_rev" ON "hms_procedure_orders" ("branch_id", "rev");
 CREATE INDEX "idx_hms_proc_visit" ON "hms_procedure_orders" ("visit_id");
 CREATE INDEX "idx_hms_procedure_active" ON "hms_procedures" ("branch_id", "is_active");
 CREATE INDEX "idx_hms_procedure_rev" ON "hms_procedures" ("branch_id", "rev");
+CREATE INDEX "idx_hms_poitem_line" ON "hms_purchase_order_items" ("purchase_order_id", "line_no");
 CREATE INDEX "idx_hms_poitem_medicine" ON "hms_purchase_order_items" ("medicine_id");
 CREATE INDEX "idx_hms_poitem_po" ON "hms_purchase_order_items" ("purchase_order_id");
 CREATE INDEX "idx_hms_poitem_rev" ON "hms_purchase_order_items" ("branch_id", "rev");
@@ -2241,6 +3270,7 @@ CREATE INDEX "idx_hms_stock_medicine" ON "hms_stock_movements" ("medicine_id", "
 CREATE INDEX "idx_hms_stock_rev" ON "hms_stock_movements" ("branch_id", "rev");
 CREATE INDEX "idx_hms_stock_type" ON "hms_stock_movements" ("movement_type");
 CREATE INDEX "idx_hms_stock_when" ON "hms_stock_movements" ("branch_id", "moved_at");
+CREATE INDEX "idx_hms_transferitem_line" ON "hms_stock_transfer_items" ("stock_transfer_id", "line_no");
 CREATE INDEX "idx_hms_transferitem_medicine" ON "hms_stock_transfer_items" ("medicine_id");
 CREATE INDEX "idx_hms_transferitem_rev" ON "hms_stock_transfer_items" ("branch_id", "rev");
 CREATE INDEX "idx_hms_transferitem_transfer" ON "hms_stock_transfer_items" ("stock_transfer_id");
@@ -2250,13 +3280,38 @@ CREATE INDEX "idx_hms_transfer_rev" ON "hms_stock_transfers" ("branch_id", "rev"
 CREATE INDEX "idx_hms_transfer_to" ON "hms_stock_transfers" ("to_location_id");
 CREATE UNIQUE INDEX "uq_hms_transfer_no" ON "hms_stock_transfers" ("branch_id", "transfer_no");
 CREATE UNIQUE INDEX "uq_hms_sync_branch" ON "hms_sync_state" ("branch_id");
+CREATE INDEX "idx_hms_tcase_list" ON "hms_theatre_cases" ("branch_id", "scheduled_start");
+CREATE INDEX "idx_hms_tcase_patient" ON "hms_theatre_cases" ("patient_id");
+CREATE INDEX "idx_hms_tcase_rev" ON "hms_theatre_cases" ("branch_id", "rev");
+CREATE INDEX "idx_hms_tcase_room" ON "hms_theatre_cases" ("branch_id", "theatre_id", "scheduled_start");
+CREATE INDEX "idx_hms_tcase_status" ON "hms_theatre_cases" ("branch_id", "status");
+CREATE INDEX "idx_hms_tcase_visit" ON "hms_theatre_cases" ("visit_id");
+CREATE INDEX "idx_hms_tcheck_case_phase" ON "hms_theatre_checklists" ("case_id", "phase");
+CREATE INDEX "idx_hms_tcheck_rev" ON "hms_theatre_checklists" ("branch_id", "rev");
+CREATE INDEX "idx_hms_tconsent_case" ON "hms_theatre_consents" ("case_id");
+CREATE INDEX "idx_hms_tconsent_rev" ON "hms_theatre_consents" ("branch_id", "rev");
+CREATE INDEX "idx_hms_tcount_case" ON "hms_theatre_counts" ("case_id");
+CREATE INDEX "idx_hms_tcount_open" ON "hms_theatre_counts" ("branch_id", "reconciled");
+CREATE INDEX "idx_hms_tcount_rev" ON "hms_theatre_counts" ("branch_id", "rev");
+CREATE INDEX "idx_hms_theatre_active" ON "hms_theatres" ("branch_id", "is_active");
+CREATE INDEX "idx_hms_theatre_rev" ON "hms_theatres" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_theatre_code" ON "hms_theatres" ("branch_id", "code");
+CREATE INDEX "idx_hms_bb_rx_rev" ON "hms_transfusion_reactions" ("branch_id", "rev");
+CREATE INDEX "idx_hms_bb_rx_transfusion" ON "hms_transfusion_reactions" ("transfusion_id");
+CREATE INDEX "idx_hms_bb_tx_patient" ON "hms_transfusions" ("patient_id");
+CREATE INDEX "idx_hms_bb_tx_queue" ON "hms_transfusions" ("branch_id", "status");
+CREATE INDEX "idx_hms_bb_tx_request" ON "hms_transfusions" ("request_id");
+CREATE INDEX "idx_hms_bb_tx_rev" ON "hms_transfusions" ("branch_id", "rev");
+CREATE INDEX "idx_hms_bb_tx_unit" ON "hms_transfusions" ("unit_id");
 CREATE INDEX "idx_hms_user_role_rev" ON "hms_user_roles" ("branch_id", "rev");
 CREATE UNIQUE INDEX "uq_hms_user_role" ON "hms_user_roles" ("user_id", "role");
 CREATE INDEX "idx_hms_user_branch" ON "hms_users" ("branch_id", "is_active");
 CREATE INDEX "idx_hms_user_rev" ON "hms_users" ("branch_id", "rev");
+CREATE UNIQUE INDEX "uq_hms_user_email" ON "hms_users" ("email");
 CREATE UNIQUE INDEX "uq_hms_user_username" ON "hms_users" ("username");
 CREATE INDEX "idx_hms_vbillitem_account" ON "hms_vendor_bill_items" ("account_id");
 CREATE INDEX "idx_hms_vbillitem_bill" ON "hms_vendor_bill_items" ("vendor_bill_id");
+CREATE INDEX "idx_hms_vbillitem_line" ON "hms_vendor_bill_items" ("vendor_bill_id", "line_no");
 CREATE INDEX "idx_hms_vbillitem_rev" ON "hms_vendor_bill_items" ("branch_id", "rev");
 CREATE INDEX "idx_hms_vbill_due" ON "hms_vendor_bills" ("branch_id", "status", "due_on");
 CREATE INDEX "idx_hms_vbill_rev" ON "hms_vendor_bills" ("branch_id", "rev");

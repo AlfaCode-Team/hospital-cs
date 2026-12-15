@@ -1,0 +1,316 @@
+name: release
+
+# A TAG IS THE TRIGGER, and the tag is the version. Nothing here reads a
+# version from a file, so a release cannot disagree with the thing it is named
+# after; the version job ASSERTS the shape rather than trusting it.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to publish, without the leading v (e.g. 0.1.0)'
+        required: true
+
+permissions:
+  contents: write
+  packages: read
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  DOTNET_NOLOGO: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+
+jobs:
+  # ───────────────────────────────────────────────────────────────────────────
+  # 1. WHAT NUMBER IS THIS, AND IS IT A NUMBER WINDOWS CAN HOLD?
+  #
+  # Done once, before anything is built, because the failure it catches is one
+  # you cannot see by reading the tag. Windows Installer stores ProductVersion
+  # as major.minor.build with ceilings of 255.255.65535 and IGNORES everything
+  # past the third field, so v1.0.70000 and v1.0.4464 are the SAME product
+  # version to Windows — it refuses the upgrade as "already installed" with no
+  # explanation anywhere. A pre-release suffix is dropped for the MSI and kept
+  # for every other artefact.
+  # ───────────────────────────────────────────────────────────────────────────
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      msi: ${{ steps.v.outputs.msi }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            V="${{ github.event.inputs.version }}"
+          else
+            V="${GITHUB_REF_NAME#v}"
+          fi
+
+          if ! [[ "$V" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$V' is not major.minor.patch[-prerelease]. Tag it as v1.2.3 or v1.2.3-rc.1."
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"; MINOR="${BASH_REMATCH[2]}"; PATCH="${BASH_REMATCH[3]}"
+          SUFFIX="${BASH_REMATCH[4]:-}"
+
+          if [ "$MAJOR" -gt 255 ] || [ "$MINOR" -gt 255 ] || [ "$PATCH" -gt 65535 ]; then
+            echo "::error::$V cannot be an MSI version. Windows Installer allows at most 255.255.65535."
+            exit 1
+          fi
+
+          echo "version=$V"                  >> "$GITHUB_OUTPUT"
+          echo "msi=$MAJOR.$MINOR.$PATCH"    >> "$GITHUB_OUTPUT"
+          echo "prerelease=$([ -n "$SUFFIX" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Releasing $V (MSI product version $MAJOR.$MINOR.$PATCH)"
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 2. THE SUITE, ON EVERY OPERATING SYSTEM, ONCE.
+  #
+  # Not once per runtime identifier: linux-x64 and linux-arm64 are the same
+  # managed code and the same test run. What differs between them is the native
+  # SQLite library, and that is decided by the publish, not by the tests.
+  # ───────────────────────────────────────────────────────────────────────────
+  test:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # GITHUB_TOKEN is scoped to THIS repository, and the packages live in the
+      # kernel's namespace, so it can only read them once the packages grant
+      # hospital-cs Actions access. Until then the restore is a 403 and the
+      # token is not the problem. PACKAGES_READ_TOKEN is the escape hatch: a
+      # classic PAT with read:packages and nothing else. Set it and the restore
+      # works with no change to any package setting; leave it unset and this
+      # falls back to the run's own token, which is the right end state.
+      - name: Authenticate the organisation feed
+        shell: bash
+        run: |
+          dotnet nuget update source github \
+            --username ci \
+            --password "${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text \
+            --configfile NuGet.config
+
+      - name: Build
+        run: |
+          dotnet restore Hospital.slnx
+          dotnet build Hospital.slnx -c Release --no-restore
+
+      # A console harness, not a test adapter: it exits non-zero on failure.
+      - name: Tests
+        run: dotnet run --project tests/Hospital.Tests -c Release --no-build
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 3. ONE JOB PER TARGET, EACH PRODUCING EVERY FORM OF ITSELF.
+  #
+  # SELF-CONTAINED, ALWAYS. A clinic PC is not a machine anyone is going to
+  # install a .NET SDK on. PublishSingleFile folds the managed assemblies into
+  # the executable but NOT the native SQLite library, so every artefact here
+  # carries at least two files — which is why the packages exist and why
+  # "just copy the exe" has never been the instruction.
+  # ───────────────────────────────────────────────────────────────────────────
+  package:
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            msi: true
+          - os: windows-latest
+            rid: win-arm64
+            msi: false
+          - os: ubuntu-latest
+            rid: linux-x64
+            debarch: amd64
+          - os: ubuntu-latest
+            rid: linux-arm64
+            debarch: arm64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: macos-latest
+            rid: osx-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      MSI_VERSION: ${{ needs.version.outputs.msi }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # GITHUB_TOKEN is scoped to THIS repository, and the packages live in the
+      # kernel's namespace, so it can only read them once the packages grant
+      # hospital-cs Actions access. Until then the restore is a 403 and the
+      # token is not the problem. PACKAGES_READ_TOKEN is the escape hatch: a
+      # classic PAT with read:packages and nothing else. Set it and the restore
+      # works with no change to any package setting; leave it unset and this
+      # falls back to the run's own token, which is the right end state.
+      - name: Authenticate the organisation feed
+        shell: bash
+        run: |
+          dotnet nuget update source github \
+            --username ci \
+            --password "${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text \
+            --configfile NuGet.config
+
+      - name: Publish ${{ matrix.rid }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/Hospital.Node/Hospital.Node.csproj \
+            -c Release \
+            -r "${{ matrix.rid }}" \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:Version="$VERSION" \
+            -o "./publish/${{ matrix.rid }}"
+
+      # The settings template travels with the binary. A node started without
+      # HMS_BRANCH_ID refuses to run, by design, and this is the file that says so.
+      - name: Stage the documents beside it
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp .env.example README.md LICENSE "./publish/${{ matrix.rid }}/"
+          mkdir -p dist
+
+      # ── The archive every target gets ────────────────────────────────────
+      - name: Archive (tar.gz)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -C ./publish -czf "dist/hospital-node-${VERSION}-${{ matrix.rid }}.tar.gz" "${{ matrix.rid }}"
+
+      - name: Archive (zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "./publish/${{ matrix.rid }}/*" `
+                           -DestinationPath "dist/hospital-node-$env:VERSION-${{ matrix.rid }}.zip"
+
+      # ── Windows: the bare executable, for somebody who wants exactly that ──
+      - name: The executable on its own
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Copy-Item "./publish/${{ matrix.rid }}/Hospital.Node.exe" `
+                    "dist/Hospital.Node-$env:VERSION-${{ matrix.rid }}.exe"
+
+      # ── Windows x64: the installer ────────────────────────────────────────
+      #
+      # THE ONLY STEP THAT CANNOT BE REHEARSED ANYWHERE ELSE. WiX refuses to
+      # produce an MSI off Windows, so this job is the first machine that ever
+      # compiles it. Keep the failure loud rather than conditional.
+      - name: Installer (msi)
+        if: matrix.msi
+        shell: pwsh
+        run: |
+          dotnet build installer/windows/HospitalNode.wixproj `
+            -c Release `
+            -p:Version=$env:MSI_VERSION `
+            -p:PublishFolder="$(Resolve-Path ./publish/${{ matrix.rid }})"
+          # pwsh does not stop on a failed native command. Without this check a
+          # compile error falls through to the test below and is reported as
+          # "built fine, produced nothing".
+          if ($LASTEXITCODE -ne 0) { throw "the WiX build failed with exit code $LASTEXITCODE" }
+          $msi = Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi | Select-Object -First 1
+          if (-not $msi) { throw "The WiX build produced no .msi" }
+          Copy-Item $msi.FullName "dist/HospitalNode-$env:VERSION-x64.msi"
+
+      # ── Linux: a package apt understands ─────────────────────────────────
+      - name: Package (deb)
+        if: matrix.debarch != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash packaging/linux/build-deb.sh \
+            "./publish/${{ matrix.rid }}" "$VERSION" "${{ matrix.debarch }}" dist
+
+      # ── macOS: a package Installer.app understands ───────────────────────
+      - name: Package (pkg)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash packaging/macos/build-pkg.sh "./publish/${{ matrix.rid }}" "$VERSION" dist
+          mv "dist/hkm-hospital-node-${VERSION}.pkg" "dist/hkm-hospital-node-${VERSION}-${{ matrix.rid }}.pkg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 4. ONE RELEASE, WITH CHECKSUMS.
+  #
+  # The checksums are not ceremony. Everything here is unsigned — no
+  # Authenticode certificate on the exe or the MSI, no Apple Developer ID on
+  # the pkg — so SmartScreen and Gatekeeper will both warn, and a SHA-256 the
+  # person can check against the release page is the only integrity claim this
+  # project can currently make. See installer/windows/README.md.
+  # ───────────────────────────────────────────────────────────────────────────
+  release:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: staged
+          pattern: dist-*
+          merge-multiple: true
+
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd staged
+          ls -la
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: v${{ needs.version.outputs.version }}
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: staged/*
+          body: |
+            ## Which file do I want?
+
+            | Machine | File |
+            |---|---|
+            | A clinic PC, Windows 64-bit | `HospitalNode-*-x64.msi` — installs the service, asks for the branch id, starts it |
+            | Windows, no installer wanted | `hospital-node-*-win-x64.zip` |
+            | Windows on ARM | `hospital-node-*-win-arm64.zip` |
+            | Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` / `_arm64.deb` |
+            | Any other Linux | `hospital-node-*-linux-*.tar.gz` |
+            | macOS | `hkm-hospital-node-*-osx-arm64.pkg` (Apple silicon) or `-osx-x64.pkg` |
+
+            Nothing here needs a .NET runtime installed: every build is
+            self-contained.
+
+            **Nothing here is code-signed.** Windows SmartScreen and macOS
+            Gatekeeper will both warn on first run. Check the download against
+            `SHA256SUMS` on this page before installing it.
+
+            After installing, set the branch id — the node refuses to start
+            without one rather than guess which hospital it belongs to.

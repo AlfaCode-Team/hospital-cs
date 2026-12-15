@@ -39,68 +39,135 @@ public static class PermissionMatrix
     // WRITTEN AS THE PRINTED MATRIX IS WRITTEN — one line per module, roles in a
     // fixed order — so it can be read against the SRS page and against the PHP
     // side by eye as well as by the test.
+    //
+    // THE ORDER IS THE PHP FILE'S ORDER and PermissionTests compares the two
+    // position by position, so a role inserted in the middle on one side and
+    // appended on the other is a test failure rather than a silent re-shuffle
+    // of everybody's access.
     private static readonly string[] Roles =
-        [Role.Owner, Role.Admin, Role.Cashier, Role.Triage, Role.Nurse, Role.Doctor, Role.Lab, Role.Pharmacy];
+        [
+            Role.Owner, Role.Admin, Role.Cashier, Role.Triage, Role.Nurse, Role.Doctor, Role.Lab, Role.Pharmacy,
+            Role.Radiographer, Role.Midwife, Role.Theatre, Role.BloodBank, Role.Records,
+        ];
 
     private static readonly Dictionary<string, string[]> Cells = new(StringComparer.Ordinal)
     {
-        //                     owner admin cashier triage nurse doctor lab  pharmacy
-        ["patients"] = /*     */["V", "A", "A", "V", "V", "V", "V", "V"],
-        ["visits"] = /*       */["V", "A", "A", "C", "C", "C", "C", "C"],
-        ["vitals"] = /*       */["V", "V", "V", "A", "A", "V", "", ""],
-        ["consultations"] = /**/["V", "V", "", "", "V", "A", "", "V"],
-        ["lab"] = /*          */["V", "V", "V", "", "V", "C", "A", ""],
-        ["procedures"] = /*   */["V", "A", "V", "", "A", "C", "", ""],
+        //                      owner admin cashier triage nurse doctor lab pharmacy
+        //                      radiographer midwife theatre bloodbank records
+        // The eight roles of SRS 3.1, and the five the December 2026 departments
+        // brought with them. A = all, C = create/edit, V = view, "" = no access.
+        ["patients"] =      ["V", "A", "A", "V", "V", "V", "V", "V",
+                             "V", "V", "V", "V", "A"],
+        ["visits"] =        ["V", "A", "A", "C", "C", "C", "C", "C",
+                             "C", "C", "C", "V", "V"],
+        ["vitals"] =        ["V", "V", "V", "A", "A", "V", "", "",
+                             "", "A", "V", "", ""],
+        ["consultations"] = ["V", "V", "", "", "V", "A", "", "V",
+                             "V", "C", "V", "", "V"],
+        ["lab"] =           ["V", "V", "V", "", "V", "C", "A", "",
+                             "", "V", "V", "C", ""],
+        ["procedures"] =    ["V", "A", "V", "", "A", "C", "", "",
+                             "C", "C", "A", "", ""],
 
         // The ward. A doctor admits and discharges; a nurse runs the bed board,
         // the rounds and the drug trolley all day, so nursing is 'A' here while
-        // remaining 'C' on procedures — the ward IS the nurse's screen.
-        ["inpatient"] = /*    */["V", "A", "V", "V", "A", "C", "", "V"],
-        ["billing"] = /*      */["V", "A", "A", "", "", "", "", "C"],
+        // remaining 'C' on procedures - the ward IS the nurse's screen. A midwife
+        // runs the maternity ward on exactly the same terms.
+        ["inpatient"] =     ["V", "A", "V", "V", "A", "C", "", "V",
+                             "V", "A", "C", "V", "V"],
+
+        // Money. The new departments raise the charge for the work they do - a
+        // scan, a delivery, a theatre list - which is a 'C', the same as the
+        // pharmacy's. Taking payment and reversing one stays with the desk.
+        ["billing"] =       ["V", "A", "A", "", "", "", "", "C",
+                             "C", "C", "C", "C", ""],
 
         // The diary. Reception runs it; a doctor books a review from the
         // consulting room, so they create too. Only an admin edits the rota or
-        // decides leave — both are management, not clinical, acts.
-        ["appointments"] = /* */["V", "A", "C", "V", "C", "C", "", ""],
+        // decides leave - both are management, not clinical, acts.
+        ["appointments"] =  ["V", "A", "C", "V", "C", "C", "", "",
+                             "C", "C", "C", "", "V"],
 
-        // Who pays. The cashier runs it day to day — attaching a card at
-        // reception is a C — and only an admin may DECIDE a claim or take a bill
+        // Who pays. The cashier runs it day to day - attaching a card at
+        // reception is a C - and only an admin may DECIDE a claim or take a bill
         // back off a payer, because both move money between a company and a
         // patient after the fact.
-        ["payers"] = /*       */["V", "A", "C", "", "", "", "", ""],
-        ["debts"] = /*        */["V", "A", "A", "", "", "", "", ""],
-        ["stock"] = /*        */["V", "A", "V", "", "", "V", "", "A"],
+        ["payers"] =        ["V", "A", "C", "", "", "", "", "",
+                             "", "", "", "", "V"],
+        ["debts"] =         ["V", "A", "A", "", "", "", "", "",
+                             "", "", "", "", ""],
+        ["stock"] =         ["V", "A", "V", "", "", "V", "", "A",
+                             "V", "V", "C", "C", ""],
 
-        // Buying and the store. The pharmacy runs it — raising orders, booking
-        // deliveries in, counting — and only an admin APPROVES: an order is the
+        // Buying and the store. The pharmacy runs it - raising orders, booking
+        // deliveries in, counting - and only an admin APPROVES: an order is the
         // hospital's money and a stock take posts irreversible adjustments.
-        ["procurement"] = /*  */["V", "A", "", "", "V", "", "V", "C"],
-        ["pos"] = /*          */["V", "A", "C", "", "", "", "", "A"],
+        ["procurement"] =   ["V", "A", "", "", "V", "", "V", "C",
+                             "V", "V", "V", "V", ""],
+        ["pos"] =           ["V", "A", "C", "", "", "", "", "A",
+                             "", "", "", "", ""],
 
         // The accounts office. Nobody clinical, and the cashier only looks: a
         // till reconciles against cash in a drawer (3.3), and the bank
         // reconciles against somebody else's statement. Different job.
-        ["accounting"] = /*   */["V", "A", "V", "", "", "", "", ""],
-        ["expenses"] = /*     */["V", "A", "C", "", "", "", "", ""],
+        ["accounting"] =    ["V", "A", "V", "", "", "", "", "",
+                             "", "", "", "", ""],
+        ["expenses"] =      ["V", "A", "C", "", "", "", "", "",
+                             "", "", "", "", ""],
 
         // The asset register. The pharmacy and the lab look after the machines
         // they use, so they can record a service; buying and retiring equipment
-        // is the administrator's.
-        ["assets"] = /*       */["V", "A", "", "", "C", "V", "C", "C"],
-        ["reports"] = /*      */["A", "A", "V", "", "", "", "", "V"],
+        // is the administrator's. An X-ray tube, an anaesthetic machine and a
+        // blood fridge are the same arrangement.
+        ["assets"] =        ["V", "A", "", "", "C", "V", "C", "C",
+                             "C", "C", "C", "C", ""],
+        ["reports"] =       ["A", "A", "V", "", "", "", "", "V",
+                             "V", "V", "V", "V", "A"],
 
-        // Asking somebody else first. EVERYBODY may raise a request — the clerk
-        // who needs a visit reopened is the one who knows why — and only an
+        // Asking somebody else first. EVERYBODY may raise a request - the clerk
+        // who needs a visit reopened is the one who knows why - and only an
         // administrator decides one. A 'V' here is the right to ask and to see
         // your own; 'A' is the approvals desk.
-        ["approvals"] = /*    */["A", "A", "V", "V", "V", "V", "V", "V"],
-        ["admin"] = /*        */["A", "A", "", "", "", "", "", ""],
+        ["approvals"] =     ["A", "A", "V", "V", "V", "V", "V", "V",
+                             "V", "V", "V", "V", "V"],
+        ["admin"] =         ["A", "A", "", "", "", "", "", "",
+                             "", "", "", "", ""],
 
         // Not a row of the printed matrix. Sync is machine-to-machine (SRS 7)
         // and the branch server authenticates with its own key, not a login; the
         // row exists so the admin's "Sync now" button (SYNC-2) has a permission
         // to sit behind.
-        ["sync"] = /*         */["A", "A", "", "", "", "", "", ""],
+        ["sync"] =          ["A", "A", "", "", "", "", "", "",
+                             "", "", "", "", ""],
+
+        // ====================================================================
+        // THE DEPARTMENTS ADDED IN DECEMBER 2026
+        // ====================================================================
+        //
+        // THIS NODE HAS NO SCREEN FOR ANY OF THEM, and the rows belong here
+        // anyway. The matrix answers "what may this person do", and the people
+        // holding these roles do ordinary front-desk work on this console - a
+        // midwife opens a visit, a records officer registers a patient. Omitting
+        // the rows did not withhold a theatre screen that does not exist; it
+        // withheld the queue.
+        //
+        // Each row follows the shape of the eight above: the department that OWNS
+        // the work gets 'A', the clinician who ORDERS it gets 'C', and everybody
+        // who must read a result to treat the patient gets 'V'.
+        ["radiology"] =     ["V", "A", "V", "", "V", "C", "", "",
+                             "A", "V", "V", "", "V"],
+        ["maternity"] =     ["V", "A", "V", "V", "C", "C", "", "",
+                             "V", "A", "V", "V", "V"],
+        ["theatre"] =       ["V", "A", "V", "", "C", "C", "", "V",
+                             "V", "C", "A", "V", "V"],
+        ["bloodbank"] =     ["V", "A", "V", "", "C", "C", "C", "",
+                             "", "C", "C", "A", "V"],
+        ["coding"] =        ["V", "A", "V", "V", "V", "C", "V", "V",
+                             "V", "C", "V", "V", "A"],
+        ["dhis2"] =         ["A", "A", "", "", "", "", "", "",
+                             "", "", "", "", "A"],
+        ["mobilemoney"] =   ["V", "A", "C", "", "", "", "", "C",
+                             "", "", "", "", "V"],
     };
 
     /// <summary>The two cells the matrix writes in words rather than a letter.</summary>

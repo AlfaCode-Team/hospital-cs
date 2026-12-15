@@ -1,0 +1,267 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!--
+    ════════════════════════════════════════════════════════════════════════
+    THE WINDOWS INSTALLER FOR ONE HOSPITAL BRANCH NODE.
+
+    What this has to achieve is narrower than it looks. The person running it
+    is not a developer and will not come back: they are at a clinic reception
+    desk with a machine, a branch id on a piece of paper, and no second
+    attempt. So the installer does the whole job — copies the files, writes the
+    configuration, creates the data directory, registers the service, starts it
+    and leaves a shortcut to the console — and if any step fails, MSI rolls the
+    whole thing back rather than leaving a half-installed service behind.
+
+    THE SERVICE REGISTERS ITSELF. There is no ServiceInstall element here, and
+    that is deliberate: Hospital.Node.exe already has install/uninstall/start/
+    stop verbs, and they write the registration from the running process's own
+    path. Declaring the service here instead would be a SECOND description of
+    it — start mode, delayed start, failure actions, display name — that can
+    drift from ServiceHostOptions in Program.cs without anything noticing.
+    ════════════════════════════════════════════════════════════════════════
+  -->
+
+  <Package
+      Name="HKM Hospital branch node"
+      Manufacturer="AlfaCode Team"
+      Version="$(Version)"
+      UpgradeCode="9360C34B-7C39-4B0B-9CEB-AF9A60B9E681"
+      Scope="perMachine"
+      Compressed="yes"
+      InstallerVersion="500"
+      Language="1033">
+
+    <!--
+      THE UPGRADE CODE ABOVE IS PERMANENT. It is the only thing that tells
+      Windows that version 2 of this is the same product as version 1. Change
+      it and every clinic ends up with two entries in Add/Remove Programs, two
+      copies of the files and two services fighting over port 8787.
+    -->
+    <MajorUpgrade
+        AllowSameVersionUpgrades="yes"
+        DowngradeErrorMessage="A newer version of the HKM Hospital branch node is already installed on this machine. Remove it from Add or Remove Programs before installing this older one." />
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Windows 8.1 and up. Below that there is no .NET 10 runtime to host. -->
+    <Launch
+        Condition="Installed OR VersionNT >= 603"
+        Message="This node needs Windows 8.1 or later. [ProductName] cannot be installed on this machine." />
+
+    <!-- ── What Add or Remove Programs shows ───────────────────────────── -->
+    <Icon Id="ProductIcon" SourceFile="$(sys.SOURCEFILEDIR)../../src/Hospital.Node/Resources/hospital-node.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/AlfaCode-Team/hospital-cs" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/AlfaCode-Team/hospital-cs" />
+    <Property Id="ARPCONTACT" Value="AlfaCode Team" />
+
+    <!--
+      NO ARPNOMODIFY HERE. WixUI_InstallDir.wxs:97 already declares it with the
+      same Value="1", and a second declaration is WIX0091, a duplicate symbol
+      that fails the link. That error cannot be reproduced off Windows: WiX
+      stops at WIX0389 during COMPILE there and never reaches the linker, so
+      every duplicate symbol in this file is invisible until a Windows run.
+      Before adding an Id here, check it against the two wixlibs - they are zip
+      archives inside the wixext DLLs, holding a wix-ir.json that lists all
+      1,086 of their symbols.
+    -->
+
+    <!--
+      ════════════════════════════════════════════════════════════════════
+      THE SETTINGS, AS MSI PROPERTIES.
+
+      Every one of these can be given on the command line, which is what makes
+      a silent roll-out across twelve branches possible:
+
+        msiexec /i HospitalNode.msi /qn ^
+          HMS_BRANCH_ID=9f3c... HMS_BRANCH_CODE=KLA ^
+          HMS_SYNC_PEER_URL=https://hkm-hsm.com ^
+          HMS_SYNC_KEY=...
+
+      Secure="yes" is required or msiexec DISCARDS them when it hands the
+      install to the elevated service — the install then runs with every
+      setting empty and the node refuses to start, which is a confusing way to
+      learn about a one-word attribute.
+      ════════════════════════════════════════════════════════════════════
+    -->
+    <Property Id="HMS_BRANCH_ID" Secure="yes" />
+    <Property Id="HMS_BRANCH_CODE" Secure="yes" Value="LOCAL" />
+    <!--
+      PRE-FILLED WITH PRODUCTION. Every branch dials the same cloud; what
+      differs per node is the branch id and the sync key. Pre-filling it means
+      a silent install names two values instead of three, and the dialog shows
+      the right answer rather than an empty box an operator has to be told
+      about. Pass the property to override it for a staging cloud.
+    -->
+    <Property Id="HMS_SYNC_PEER_URL" Secure="yes" Value="https://hkm-hsm.com" />
+    <Property Id="HMS_HTTP_PORT" Secure="yes" Value="8787" />
+    <Property Id="HMS_HTTP_BIND" Secure="yes" Value="loopback" />
+
+    <!--
+      Hidden="yes" puts this in MsiHiddenProperties, so a verbose install log
+      records it as "**********". It is the credential that authenticates this
+      branch to the cloud: anybody who reads it can push rows as this hospital,
+      and an MSI log is the single most-emailed file in any support exchange.
+    -->
+    <Property Id="HMS_SYNC_KEY" Secure="yes" Hidden="yes" />
+
+    <!--
+      WHERE THE DATABASE GOES, AND WHY NOT THE DEFAULT.
+
+      Left alone the node puts its SQLite file in LocalApplicationData. Run as
+      a service that account is LocalSystem, whose LocalApplicationData is
+      C:\Windows\system32\config\systemprofile\AppData\Local — a real directory
+      that really works, and the last place on the disk anyone would look for a
+      hospital's only copy of its records, or point a backup at.
+    -->
+    <Property Id="HMS_DATA_ROOT" Secure="yes" Value="C:\ProgramData\HKM Hospital" />
+
+    <!-- ── Where the files land ────────────────────────────────────────── -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="HKM Hospital Node" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="HKM Hospital" />
+    </StandardDirectory>
+
+    <!--
+      THE WHOLE PUBLISH OUTPUT, WHATEVER IT IS. Listing files by name here
+      fails the same way in every project that has tried it: a new native
+      dependency appears in the publish folder, nobody updates the installer,
+      and the MSI ships a node that cannot open its database. Today that file
+      is e_sqlite3.dll — which a single-file publish does NOT fold into the
+      exe, so "one file they can copy" has been two files since the first
+      release.
+
+      THERE IS NO Exclude ATTRIBUTE on this element. The exe comes in with
+      everything else, and the custom actions below reach it through
+      [INSTALLFOLDER] rather than through a File id that would have to be
+      carved out by hand.
+    -->
+    <ComponentGroup Id="PublishedFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(PublishFolder)/**" />
+    </ComponentGroup>
+
+    <!-- The script the configuration custom action runs. See configure.ps1. -->
+    <Component Id="ConfigureScript" Directory="INSTALLFOLDER">
+      <File Id="ConfigurePs1" Source="$(sys.SOURCEFILEDIR)configure.ps1" KeyPath="yes" />
+    </Component>
+
+    <!--
+      A LINK TO THE CONSOLE, because the node has no window. Without this the
+      only clue that anything was installed is a service in services.msc, and
+      the receptionist has been told "it is in the Start menu".
+    -->
+    <Component Id="ConsoleShortcut" Directory="ShortcutFolder" Guid="706B16EF-DC77-45DD-A13E-4F05CBB62BBA">
+      <util:InternetShortcut
+          Id="ConsoleLink"
+          Name="Hospital console"
+          Target="http://127.0.0.1:[HMS_HTTP_PORT]/"
+          IconFile="[INSTALLFOLDER]Hospital.Node.exe"
+          IconIndex="0" />
+      <RemoveFolder Id="RemoveShortcutFolder" Directory="ShortcutFolder" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\AlfaCode Team\HKM Hospital Node"
+                     Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
+    <Feature Id="Main" Title="HKM Hospital branch node" Level="1">
+      <ComponentGroupRef Id="PublishedFiles" />
+      <ComponentRef Id="ConfigureScript" />
+      <ComponentRef Id="ConsoleShortcut" />
+    </Feature>
+
+    <!--
+      ════════════════════════════════════════════════════════════════════
+      THE FIVE THINGS MSI CANNOT DO BY ITSELF.
+
+      Each runs elevated (Impersonate="no") and after the files are in place.
+      Return="check" on the install path means a failure rolls the install
+      back; Return="ignore" on the uninstall path means a service that was
+      already stopped, or already gone, does not block a removal — the usual
+      reason somebody is uninstalling is that something is already wrong.
+
+      TYPE 34 (a Directory plus an ExeCommand), NOT the Util extension's
+      QuietExec. QuietExec's binary is named per architecture — Wix4UtilCA_X64
+      on x64 and Wix4UtilCA_A64 on arm64, with entry points to match — so the
+      same source cannot build both without a preprocessor branch that nothing
+      here could test. Windows Installer resolves the directory and formats
+      this command line when it writes the execution script, which is why
+      [INSTALLFOLDER] still means something in a deferred action.
+      ════════════════════════════════════════════════════════════════════
+    -->
+    <!--
+      THIS COMMAND LINE IS 237 CHARACTERS AND THE CEILING IS 255.
+      CustomAction/@Target is capped there, and ICE03 fails the BUILD above it -
+      which is how this was found, after the MSI compiled and linked clean.
+      Spelled out (-NoProfile, -InstallFolder, -BranchCode and the rest) it is
+      336. The short forms are PowerShell's own switch abbreviations plus
+      aliases declared in configure.ps1's param block, so they bind exactly.
+
+      Adding a setting here means measuring this string again. Before reaching
+      for a workaround: MSI offers no longer column, and a SetProperty that
+      builds the line at run time lands in the same Target column with the same
+      limit.
+    -->
+    <CustomAction Id="ConfigureNode" Directory="INSTALLFOLDER"
+                  ExeCommand="powershell.exe -nop -ni -ep Bypass -f &quot;[INSTALLFOLDER]configure.ps1&quot; -Root &quot;[HMS_DATA_ROOT]&quot; -Id &quot;[HMS_BRANCH_ID]&quot; -Code &quot;[HMS_BRANCH_CODE]&quot; -Url &quot;[HMS_SYNC_PEER_URL]&quot; -Key &quot;[HMS_SYNC_KEY]&quot; -Port &quot;[HMS_HTTP_PORT]&quot; -Bind &quot;[HMS_HTTP_BIND]&quot;"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <CustomAction Id="InstallNodeService" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; install"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <CustomAction Id="StartNodeService" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; start"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <CustomAction Id="StopNodeService" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; stop"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <CustomAction Id="RemoveNodeService" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; uninstall"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <!--
+        STOP AND DEREGISTER BEFORE THE FILES MOVE. A running service holds its
+        own exe open, so removing the files first produces the classic
+        "in use — reboot to finish" dialog, and on an UPGRADE it would leave
+        the old registration pointing at a file that is about to be replaced.
+      -->
+      <Custom Action="StopNodeService" Before="RemoveNodeService"
+              Condition="Installed" />
+      <Custom Action="RemoveNodeService" Before="RemoveFiles"
+              Condition="Installed" />
+
+      <!-- Configuration first: the service must not start before the .env exists. -->
+      <Custom Action="ConfigureNode" After="InstallFiles"
+              Condition="NOT REMOVE" />
+      <Custom Action="InstallNodeService" After="ConfigureNode"
+              Condition="NOT REMOVE" />
+      <Custom Action="StartNodeService" After="InstallNodeService"
+              Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+
+    <!--
+      ── The dialogs ──────────────────────────────────────────────────────
+
+      EVERY PATH IN THIS FILE IS ANCHORED TO $(sys.SOURCEFILEDIR), which is the
+      directory holding this .wxs. A bare relative path is resolved against the
+      WORKING directory, and CI builds this from the repository root rather
+      than from here — at which point the licence page comes up empty and the
+      banner is missing, with no error, because a missing bind path is a
+      warning in WiX and not a failure.
+    -->
+    <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)License.rtf" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)assets/banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)assets/dialog.bmp" />
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+  </Package>
+</Wix>

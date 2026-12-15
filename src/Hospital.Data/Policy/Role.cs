@@ -4,7 +4,8 @@ using System.Collections.Generic;
 namespace Hospital.Data.Policy;
 
 /// <summary>
-/// The eight roles the cloud issues, SRS 3.1.
+/// The thirteen roles the cloud issues — SRS 3.1's eight, plus the five the
+/// December 2026 departments brought with them.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,11 +36,34 @@ public static class Role
     public const string Lab = "lab";
     public const string Pharmacy = "pharmacy";
 
+    // ── THE DEPARTMENTS ADDED IN DECEMBER 2026 ──────────────────────────────
+    //
+    // WHY A BRANCH NODE CARRIES ROLES IT HAS NO SCREENS FOR. None of these five
+    // runs a department from this console — there is no theatre list here and no
+    // ANC register. But a midwife and a records officer do the SAME front-desk
+    // work everybody else does: they register a patient, open a visit and read a
+    // queue, and the matrix gives them exactly that.
+    //
+    // Leaving them out did not make them harmless, it made them INVISIBLE: an
+    // unknown role is granted nothing (see PermissionMatrix.ForRole), so a
+    // records officer — whom the cloud trusts with 'A' on patients, i.e. the
+    // registration desk itself — signed in at a branch and found every tab gone
+    // but "This node". Measured against a live cloud on 14 December 2026.
+    public const string Radiographer = "radiographer";
+    public const string Midwife = "midwife";
+    public const string Theatre = "theatre";
+    public const string BloodBank = "bloodbank";
+    public const string Records = "records";
+
     public static IReadOnlyList<string> All =>
-        [Owner, Admin, Cashier, Triage, Nurse, Doctor, Lab, Pharmacy];
+        [
+            Owner, Admin, Cashier, Triage, Nurse, Doctor, Lab, Pharmacy,
+            Radiographer, Midwife, Theatre, BloodBank, Records,
+        ];
 
     public static bool Exists(string role) =>
-        role is Owner or Admin or Cashier or Triage or Nurse or Doctor or Lab or Pharmacy;
+        role is Owner or Admin or Cashier or Triage or Nurse or Doctor or Lab or Pharmacy
+            or Radiographer or Midwife or Theatre or BloodBank or Records;
 
     /// <summary>Who may approve a void or unlock a user — SRS 3.4, FR-8.5.</summary>
     /// <summary>

@@ -65,6 +65,23 @@ public sealed record VisitDto
 
     public string PatientNo { get; init; } = "";
 
+    /// <summary>The patient's sex, when it was recorded.</summary>
+    /// <remarks>
+    /// ON THE QUEUE ROW, because a name does not identify a patient. This
+    /// branch holds nine patients of whom five are "Grace Atim" and three are
+    /// "Amina Nakato"; the row carried the name and the patient number alone,
+    /// and a number is not what anybody reads across a counter. Sex and age are
+    /// the two fields clinical staff actually use to disambiguate, and the
+    /// patient row in Find already showed both — the queue simply omitted them.
+    /// </remarks>
+    public string? PatientSex { get; init; }
+
+    /// <summary>The patient's age in whole years, when it is known.</summary>
+    public int? PatientAgeYears { get; init; }
+
+    /// <summary>The patient's date of birth, when age in years was not recorded.</summary>
+    public string? PatientDob { get; init; }
+
     public string Type { get; init; } = "";
 
     /// <summary>"Walk-in" / "Outpatient" / "Inpatient".</summary>

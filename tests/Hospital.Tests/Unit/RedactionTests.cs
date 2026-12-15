@@ -190,6 +190,70 @@ public static class RedactionTests
             Assert.Equal("Amoxicillin", await fixture.ValueOfAsync("hms_medicines", "med-1", "name"));
             Assert.False(SyncRedaction.Redacts("hms_medicines"), "Medicines must not be redacted.");
         });
+
+        tests.Add("redaction", "a table this node does not know is REFUSED, not dropped in silence", async () =>
+        {
+            // The cloud grows faster than this node does, so a page arriving
+            // with a table this release has never heard of is the ordinary case
+            // during a rollout, not a corrupt message.
+            //
+            // THE EXAMPLE IS A NAME NO RELEASE WILL EVER CARRY, and deliberately
+            // so. This test used `hms_theatre_cases` until 2026-12-15, when the
+            // node took on the seven December department modules and that table
+            // became one it knows — at which point this test still passed but had
+            // stopped testing an UNKNOWN table at all. A fictional name cannot
+            // catch up with the catalogue.
+            //
+            // It must still be impossible for it to pass UNREMARKED. The applier
+            // walks the catalogue and picks out what it knows, so an unknown
+            // table was never looked at at all: no error, no count, nothing in
+            // hms_sync_rejects — and the pull cursor moved past it regardless,
+            // which makes the omission permanent rather than temporary.
+            //
+            // One line per table, carrying the count. Not one per row: a page
+            // holds hundreds and the administrator needs the fact, not the pile.
+            await using var fixture = await Fixture.CreateAsync();
+
+            const string Unknown = "hms_not_in_this_release";
+            Assert.True(
+                !SyncCatalogue.All.Contains(Unknown),
+                $"{Unknown} must not be a table the catalogue knows, or this "
+                    + "test proves nothing.");
+
+            var result = await Service(fixture).ReceiveAsync(
+                new Dictionary<string, List<Dictionary<string, object?>>>
+                {
+                    ["hms_medicines"] =
+                    [
+                        new()
+                        {
+                            ["id"] = "med-2",
+                            ["name"] = "Ibuprofen",
+                            ["unit"] = "tablet",
+                            ["created_at"] = "2026-01-01 00:00:00",
+                            ["updated_at"] = "2026-01-01 00:00:00",
+                        },
+                    ],
+                    [Unknown] =
+                    [
+                        new() { ["id"] = "case-1", ["updated_at"] = "2026-01-01 00:00:00" },
+                        new() { ["id"] = "case-2", ["updated_at"] = "2026-01-01 00:00:00" },
+                    ],
+                },
+                fromCloud: true);
+
+            Assert.Equal(1, result.Rejected.Count);
+            Assert.Equal(Unknown, result.Rejected[0].Table ?? "");
+            Assert.Equal(SyncRejection.Pull, result.Rejected[0].Direction);
+
+            Assert.True(
+                result.Rejected[0].Reason.Contains("2 row(s)", StringComparison.Ordinal),
+                $"The refusal should say how many rows were lost; it said: {result.Rejected[0].Reason}");
+
+            // THE REST OF THE PAGE STILL LANDS. An unknown table is a gap, not a
+            // reason to refuse the medicines that arrived beside it.
+            Assert.Equal("Ibuprofen", await fixture.ValueOfAsync("hms_medicines", "med-2", "name"));
+        });
     }
 
     private static SyncService Service(Fixture fixture) =>
