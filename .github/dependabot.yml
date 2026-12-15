@@ -1,0 +1,38 @@
+# Dependency updates, weekly, grouped.
+#
+# GROUPED ON PURPOSE. The kernel and its nine plugins are version-locked by
+# HkmVersion and .NET binds them at LOAD time, so a mismatched pair is a
+# MissingMethodException at run time rather than a compile error. Ten separate
+# pull requests would each be individually green and collectively broken.
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      hkm-platform:
+        patterns:
+          - "AlfacodeTeam.*"
+          - "Hkm.Plugin.*"
+      sqlite:
+        patterns:
+          - "Microsoft.Data.Sqlite*"
+          - "SQLitePCLRaw.*"
+
+  - package-ecosystem: nuget
+    directory: "/installer/windows"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      wix:
+        patterns:
+          - "WixToolset.*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly

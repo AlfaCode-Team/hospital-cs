@@ -1,0 +1,89 @@
+name: Bug report
+description: Something the node does that it should not, or does not do that it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Not for security problems.** Those go to
+        [private reporting](https://github.com/AlfaCode-Team/hospital-cs/security/advisories/new),
+        never to an issue. See [SECURITY.md](../blob/main/SECURITY.md).
+
+        **Never attach a database, a `.env`, a sync key or real patient data.**
+        Invent data with the same shape; replace identifiers in any log.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: >-
+        From a fresh database if you can. "Open the patients screen and search
+        for a name with an apostrophe" beats "search is broken".
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        The release, or the commit. On Windows, right-click Hospital.Node.exe →
+        Properties → Details. Or run `Hospital.Node check`.
+      placeholder: "0.1.0, or commit 82fc79a"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it was installed
+      options:
+        - MSI installer
+        - .deb package
+        - .pkg package
+        - Archive (zip / tar.gz)
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log lines
+      description: >-
+        The lines around the failure. **Redact first** — names, patient numbers,
+        phone numbers, the branch id and anything that looks like a key.
+      render: text
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before submitting
+      options:
+        - label: This is not a security issue.
+          required: true
+        - label: There is no patient data, sync key or `.env` content above.
+          required: true
