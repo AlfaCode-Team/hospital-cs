@@ -6,9 +6,43 @@
 # pull requests would each be individually green and collectively broken.
 version: 2
 
+# THE FEED NEEDS A CREDENTIAL, AND SO DOES EVERY WORKFLOW DEPENDABOT TRIGGERS.
+#
+# The kernel and the nine plugins live only in the organisation's GitHub
+# Packages feed, which refuses an anonymous read. Two separate things break
+# without a token, and they break in different places:
+#
+#   1. Dependabot's own NuGet scan cannot see the feed, so the update run
+#      itself fails - visible as "nuget in /." failing while
+#      "nuget in /installer/windows", which uses only public WiX packages,
+#      succeeds. The registry below fixes that one.
+#   2. The build workflow on a Dependabot pull request fails at restore.
+#      GitHub's documentation is explicit: "When a Dependabot event triggers a
+#      workflow, the only secrets available to the workflow are Dependabot
+#      secrets" and "GitHub Actions secrets are not available." So the
+#      PACKAGES_READ_TOKEN set for Actions is empty on those runs. The SAME
+#      NAME must also exist in the Dependabot store:
+#
+#        gh secret set PACKAGES_READ_TOKEN --app dependabot \
+#          --repo AlfaCode-Team/hospital-cs
+#
+# BOTH BECOME UNNECESSARY once the packages grant this repository Read under
+# their "Manage Actions access" settings. GitHub's own words for that case:
+# "Dependabot can authenticate automatically using its GITHUB_TOKEN" and "No
+# personal access tokens or dependabot.yml registry entries are required."
+# When that grant is in place, delete this registry block and both secrets.
+registries:
+  hkm-github-packages:
+    type: nuget-feed
+    url: https://nuget.pkg.github.com/AlfaCode-Team/index.json
+    username: dependabot
+    password: ${{secrets.PACKAGES_READ_TOKEN}}
+
 updates:
   - package-ecosystem: nuget
     directory: "/"
+    registries:
+      - hkm-github-packages
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
