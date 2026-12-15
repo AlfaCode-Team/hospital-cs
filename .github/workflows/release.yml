@@ -87,12 +87,19 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      # GITHUB_TOKEN is scoped to THIS repository, and the packages live in the
+      # kernel's namespace, so it can only read them once the packages grant
+      # hospital-cs Actions access. Until then the restore is a 403 and the
+      # token is not the problem. PACKAGES_READ_TOKEN is the escape hatch: a
+      # classic PAT with read:packages and nothing else. Set it and the restore
+      # works with no change to any package setting; leave it unset and this
+      # falls back to the run's own token, which is the right end state.
       - name: Authenticate the organisation feed
         shell: bash
         run: |
           dotnet nuget update source github \
             --username ci \
-            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --password "${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}" \
             --store-password-in-clear-text \
             --configfile NuGet.config
 
@@ -146,12 +153,19 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      # GITHUB_TOKEN is scoped to THIS repository, and the packages live in the
+      # kernel's namespace, so it can only read them once the packages grant
+      # hospital-cs Actions access. Until then the restore is a 403 and the
+      # token is not the problem. PACKAGES_READ_TOKEN is the escape hatch: a
+      # classic PAT with read:packages and nothing else. Set it and the restore
+      # works with no change to any package setting; leave it unset and this
+      # falls back to the run's own token, which is the right end state.
       - name: Authenticate the organisation feed
         shell: bash
         run: |
           dotnet nuget update source github \
             --username ci \
-            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --password "${{ secrets.PACKAGES_READ_TOKEN || secrets.GITHUB_TOKEN }}" \
             --store-password-in-clear-text \
             --configfile NuGet.config
 

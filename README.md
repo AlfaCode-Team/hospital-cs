@@ -585,10 +585,29 @@ rather than written in a comment that a new action would not disturb.
 
 ### Prerequisites
 
-The .NET 10 SDK, and the kernel and plugin packages. Those come from
-[nuget.org](https://www.nuget.org) by default, with the organisation's own feed
-as a second source for a version that has just been tagged — both are configured
-in `NuGet.config` and neither needs anything from you.
+The .NET 10 SDK, and the kernel and its nine plugins.
+
+**Those packages are not on nuget.org yet.** Every one of them 404s there today.
+They are published only to the organisation's own GitHub feed, which is
+configured in `NuGet.config` — and GitHub Packages refuses an anonymous read
+even for a public package, so a restore needs a token:
+
+```bash
+# A classic token carrying read:packages and nothing else:
+#   https://github.com/settings/tokens/new?scopes=read:packages
+dotnet nuget update source github \
+  --username "$USER" --password "$GITHUB_PACKAGES_TOKEN" \
+  --store-password-in-clear-text --configfile NuGet.config
+```
+
+`--store-password-in-clear-text` writes the token into `NuGet.config`, which is
+tracked — so either keep that edit out of a commit, or pass `--configfile` a copy
+outside the repository. In CI the same step reads `PACKAGES_READ_TOKEN`, falling
+back to the run's own `GITHUB_TOKEN`; `.github/workflows/ci.yml` records which
+of the two works when.
+
+nuget.org stays mapped for these ids in `NuGet.config` so the public copy is
+reachable the day it is pushed, with no edit here.
 
 **Iterating on the kernel itself** is the one case that needs more. Build the
 kernel's local feed, then add it to `NuGet.config` for as long as you need it:
