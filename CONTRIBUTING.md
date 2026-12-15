@@ -81,7 +81,22 @@ the cloud's, verbatim; it is not ours to simplify.
 
 Write the commit message for somebody reading it in two years with the code in
 front of them and no memory of the discussion. Explain the problem before the
-solution. Subjects are lower case after an optional `type:` prefix.
+solution. Subjects are lower case after a `type:` prefix.
+
+**That prefix is not decoration — it picks the version number.** Every push to
+`main` is read by `.github/workflows/autorelease.yml`, which works out the next
+version from the commits since the last release and publishes it:
+
+| Your subject | What it does to the version |
+|---|---|
+| `feat!: …`, or `BREAKING CHANGE:` in the body | major — `1.4.2` becomes `2.0.0` |
+| `feat: …` | minor — `1.4.2` becomes `1.5.0` |
+| `fix: …`, `perf: …` | patch — `1.4.2` becomes `1.4.3` |
+| `docs:`, `ci:`, `chore:`, `test:`, `refactor:`, `style:` | nothing is released |
+
+So a pull request that changes what a user sees should say `feat:` or `fix:`,
+and one that does not should say neither. Mislabelling a change is how a branch
+ends up running a version that is not the version it reports.
 
 A pull request should say what it changes, how you checked it, and what you did
 not check. The template asks for exactly that.

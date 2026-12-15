@@ -6,9 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 While the major version is 0, a minor bump may break something.
 
-**A release is cut by tagging `v<version>`.** The tag is the version: nothing
-reads a number out of a file, and the release workflow refuses a tag it cannot
-turn into a valid Windows Installer product version.
+**A release cuts itself.** Every push to `main` is read for conventional commit
+subjects — `feat:` steps the minor, `fix:` and `perf:` step the patch, a `!` or
+a `BREAKING CHANGE:` body steps the major, and anything else releases nothing.
+The version is worked out from the last tag rather than read out of a file, and
+a number that cannot be a valid Windows Installer product version is refused
+before the build starts. Tagging `v<version>` by hand still works, and so does
+running the release workflow with a version typed into it.
 
 ## [Unreleased]
 
@@ -37,6 +41,18 @@ turn into a valid Windows Installer product version.
   be identified by right-clicking it.
 - Open-source project files: this changelog, a contributing guide, a code of
   conduct, a security policy, issue and pull-request templates.
+- **Automatic versioned releases.** `autorelease.yml` decides the next version
+  from the commits since the last tag and calls the existing release workflow,
+  so a hand-cut release and an automatic one are one pipeline rather than two
+  that drift. No tag is pushed by the run itself — a tag pushed with the run's
+  own token starts nothing — so the release action creates it.
+
+### Fixed
+
+- **A correction form opened empty.** Every form, including the one behind
+  Medicines, started blank and so quietly cleared any field left untouched. A
+  form that updates an existing record now opens on that record's current
+  values, and a form that has nothing to fill it from says so.
 
 ### Changed
 
