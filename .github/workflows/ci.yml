@@ -72,6 +72,23 @@ jobs:
       # renamed file or a new WiX major has broken it. The MSI is thrown away;
       # what is being tested is that it can be made at all.
       # ─────────────────────────────────────────────────────────────────────
+      # configure.ps1 is SHIPPED and runs on every install, elevated, and
+      # nothing else here executes it - so without this a syntax error in it
+      # reaches a clinic. Parsing is not running it, but it catches the class of
+      # mistake that cannot be caught on a Mac, where pwsh is not installed.
+      - name: configure.ps1 parses
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $errs = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path installer/windows/configure.ps1).Path, [ref]$null, [ref]$errs)
+          if ($errs) {
+            $errs | ForEach-Object { Write-Host "  $_" }
+            throw "configure.ps1 does not parse"
+          }
+          "  configure.ps1 parses"
+
       - name: The installer still builds
         if: runner.os == 'Windows'
         shell: pwsh

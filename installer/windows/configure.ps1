@@ -23,17 +23,35 @@
     msiexec with none of the original properties, so a script that wrote every
     value it was given would blank a working branch's identity on every patch.
 #>
+# THE SHORT ALIASES ARE FOR THE MSI, AND THEY ARE NOT DECORATION.
+# CustomAction/@Target is capped at 255 characters and ICE03 fails the build
+# above it. Spelled out, the installer's command line is 336 characters; with
+# these aliases and $PSScriptRoot standing in for -InstallFolder it is 237, and
+# the margin is 18. Adding another setting here means re-measuring that command
+# in Package.wxs, not just adding a parameter.
+#
+# Aliases rather than renaming: the long names are what the documentation above
+# uses and what a person types at a prompt. Aliases also bind EXACTLY, where
+# PowerShell's prefix matching would silently rebind -C or -P if a parameter
+# were ever renamed - and two of these carry a branch's identity and its key.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string] $InstallFolder,
-    [string] $DataRoot   = 'C:\ProgramData\HKM Hospital',
-    [string] $BranchId   = '',
-    [string] $BranchCode = '',
-    [string] $PeerUrl    = '',
-    [string] $SyncKey    = '',
-    [string] $HttpPort   = '',
-    [string] $HttpBind   = ''
+    # Defaults to the folder this script sits in, which under the MSI is
+    # INSTALLFOLDER. Still settable by hand for a reconfiguration run.
+    [string] $InstallFolder = $PSScriptRoot,
+
+    [Alias('Root')][string] $DataRoot   = 'C:\ProgramData\HKM Hospital',
+    [Alias('Id')]  [string] $BranchId   = '',
+    [Alias('Code')][string] $BranchCode = '',
+    [Alias('Url')] [string] $PeerUrl    = '',
+    [Alias('Key')] [string] $SyncKey    = '',
+    [Alias('Port')][string] $HttpPort   = '',
+    [Alias('Bind')][string] $HttpBind   = ''
 )
+
+if ([string]::IsNullOrWhiteSpace($InstallFolder)) {
+    throw 'InstallFolder is empty and $PSScriptRoot is unset. Pass -InstallFolder.'
+}
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest

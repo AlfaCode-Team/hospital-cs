@@ -193,8 +193,21 @@
       [INSTALLFOLDER] still means something in a deferred action.
       ════════════════════════════════════════════════════════════════════
     -->
+    <!--
+      THIS COMMAND LINE IS 237 CHARACTERS AND THE CEILING IS 255.
+      CustomAction/@Target is capped there, and ICE03 fails the BUILD above it -
+      which is how this was found, after the MSI compiled and linked clean.
+      Spelled out (-NoProfile, -InstallFolder, -BranchCode and the rest) it is
+      336. The short forms are PowerShell's own switch abbreviations plus
+      aliases declared in configure.ps1's param block, so they bind exactly.
+
+      Adding a setting here means measuring this string again. Before reaching
+      for a workaround: MSI offers no longer column, and a SetProperty that
+      builds the line at run time lands in the same Target column with the same
+      limit.
+    -->
     <CustomAction Id="ConfigureNode" Directory="INSTALLFOLDER"
-                  ExeCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]configure.ps1&quot; -InstallFolder &quot;[INSTALLFOLDER]&quot; -DataRoot &quot;[HMS_DATA_ROOT]&quot; -BranchId &quot;[HMS_BRANCH_ID]&quot; -BranchCode &quot;[HMS_BRANCH_CODE]&quot; -PeerUrl &quot;[HMS_SYNC_PEER_URL]&quot; -SyncKey &quot;[HMS_SYNC_KEY]&quot; -HttpPort &quot;[HMS_HTTP_PORT]&quot; -HttpBind &quot;[HMS_HTTP_BIND]&quot;"
+                  ExeCommand="powershell.exe -nop -ni -ep Bypass -f &quot;[INSTALLFOLDER]configure.ps1&quot; -Root &quot;[HMS_DATA_ROOT]&quot; -Id &quot;[HMS_BRANCH_ID]&quot; -Code &quot;[HMS_BRANCH_CODE]&quot; -Url &quot;[HMS_SYNC_PEER_URL]&quot; -Key &quot;[HMS_SYNC_KEY]&quot; -Port &quot;[HMS_HTTP_PORT]&quot; -Bind &quot;[HMS_HTTP_BIND]&quot;"
                   Execute="deferred" Impersonate="no" Return="check" />
 
     <CustomAction Id="InstallNodeService" Directory="INSTALLFOLDER"

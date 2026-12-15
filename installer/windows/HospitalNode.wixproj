@@ -47,7 +47,29 @@
       Windows CI run ended. Add a $(…) to a .wxs file and add it here too.
     -->
     <DefineConstants>PublishFolder=$(PublishFolder);Version=$(Version)</DefineConstants>
-    <SuppressIces>ICE61</SuppressIces>
+    <!--
+      THE THREE SUPPRESSED ICEs, AND WHY EACH ONE IS NOISE RATHER THAN A BUG.
+      ICE03 is NOT here: it caught a real 405-character command line, and that
+      was fixed rather than silenced.
+
+      ICE61 - MajorUpgrade AllowSameVersionUpgrades is deliberate; ICE61 objects
+              to the same-version range on principle.
+      ICE38 - "Component ConsoleShortcut installs to user profile, KeyPath must
+              fall under HKCU." The shortcut is in ProgramMenuFolder, and under
+              Scope="perMachine" (ALLUSERS=1) Windows Installer redirects that
+              to the ALL-USERS Start menu, where an HKLM key path is the correct
+              one. ICE38 is a static check and cannot see the redirect. Giving
+              it what it asks for would make a per-machine install's key path
+              per-user, which is worse: repair and removal would then depend on
+              whichever account happened to install it. NOT VERIFIED BY AN
+              INSTALL - nothing here has been installed on a Windows machine.
+      ICE60 - a file in the publish output has no Language. The payload is
+              harvested wholesale from a self-contained .NET publish, which is
+              full of native libraries with no language resource, and ICE60 is
+              about file versioning for patching - which this installer does not
+              do; it ships whole versions and upgrades by MajorUpgrade.
+    -->
+    <SuppressIces>ICE61;ICE38;ICE60</SuppressIces>
   </PropertyGroup>
 
   <ItemGroup>
