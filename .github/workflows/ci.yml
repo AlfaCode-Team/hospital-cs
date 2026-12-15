@@ -76,11 +76,21 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          # pwsh does not stop on a failed native command, so each exit code is
+          # checked. Without this a compile error reaches the test below and is
+          # reported as "built fine, produced nothing" - which is what the first
+          # Windows run said about a plain WIX0150.
           dotnet publish src/Hospital.Node/Hospital.Node.csproj `
             -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
             -o ./publish/win-x64
+          if ($LASTEXITCODE -ne 0) { throw "publish failed with exit code $LASTEXITCODE" }
+
           dotnet build installer/windows/HospitalNode.wixproj -c Release `
             -p:PublishFolder="$(Resolve-Path ./publish/win-x64)"
-          if (-not (Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi)) {
+          if ($LASTEXITCODE -ne 0) { throw "the WiX build failed with exit code $LASTEXITCODE" }
+
+          $msi = Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi
+          if (-not $msi) {
             throw "The WiX build reported success and produced no .msi"
           }
+          $msi | ForEach-Object { "  {0}  {1:N0} bytes" -f $_.Name, $_.Length }

@@ -68,7 +68,7 @@
 
         msiexec /i HospitalNode.msi /qn ^
           HMS_BRANCH_ID=9f3c... HMS_BRANCH_CODE=KLA ^
-          HMS_SYNC_PEER_URL=https://hospital.example.org ^
+          HMS_SYNC_PEER_URL=https://hkm-hsm.com ^
           HMS_SYNC_KEY=...
 
       Secure="yes" is required or msiexec DISCARDS them when it hands the
@@ -79,7 +79,14 @@
     -->
     <Property Id="HMS_BRANCH_ID" Secure="yes" />
     <Property Id="HMS_BRANCH_CODE" Secure="yes" Value="LOCAL" />
-    <Property Id="HMS_SYNC_PEER_URL" Secure="yes" />
+    <!--
+      PRE-FILLED WITH PRODUCTION. Every branch dials the same cloud; what
+      differs per node is the branch id and the sync key. Pre-filling it means
+      a silent install names two values instead of three, and the dialog shows
+      the right answer rather than an empty box an operator has to be told
+      about. Pass the property to override it for a staging cloud.
+    -->
+    <Property Id="HMS_SYNC_PEER_URL" Secure="yes" Value="https://hkm-hsm.com" />
     <Property Id="HMS_HTTP_PORT" Secure="yes" Value="8787" />
     <Property Id="HMS_HTTP_BIND" Secure="yes" Value="loopback" />
 

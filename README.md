@@ -81,7 +81,7 @@ For a roll-out across branches it takes every setting on the command line:
 
 ```bat
 msiexec /i HospitalNode.msi /qn HMS_BRANCH_ID=... HMS_BRANCH_CODE=KLA ^
-        HMS_SYNC_PEER_URL=https://hospital.example.org HMS_SYNC_KEY=...
+        HMS_SYNC_PEER_URL=https://hkm-hsm.com HMS_SYNC_KEY=...
 ```
 
 Details, and the decisions behind them, are in
@@ -221,7 +221,7 @@ produce.
 | `HMS_TLS_PFX` / `_PASSWORD` | — | A PKCS#12 certificate to serve. |
 | `HMS_TLS_CERT_FILE` / `_KEY_FILE` | — | A PEM pair, the form an internal CA or certbot hands out. |
 | `HMS_HTTP_ALLOW_PLAINTEXT_LAN` | `false` | Serve the network unencrypted. Named in the banner and logged as a warning on every start. |
-| `HMS_SYNC_PEER_URL` | — | The cloud's base URL. Empty means this node never dials out — **and that nobody can sign in on it**, since a credential is only ever verified there. |
+| `HMS_SYNC_PEER_URL` | `https://hkm-hsm.com` in the shipped `.env.example`, empty in code | The cloud's base URL; production is `https://hkm-hsm.com`, the same for every branch. Empty means this node never dials out — **and that nobody can sign in on it**, since a credential is only ever verified there. |
 | `HMS_SYNC_KEY` | — | This branch's own sync key, issued by the cloud (SYNC-10). |
 | `HMS_SYNC_BATCH` | `500` | Rows per exchange, approximately — a revision is indivisible. |
 | `HMS_SYNC_INTERVAL_SECONDS` | `300` | `0` turns the timer off. |

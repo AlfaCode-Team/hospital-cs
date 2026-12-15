@@ -226,6 +226,10 @@ jobs:
             -c Release `
             -p:Version=$env:MSI_VERSION `
             -p:PublishFolder="$(Resolve-Path ./publish/${{ matrix.rid }})"
+          # pwsh does not stop on a failed native command. Without this check a
+          # compile error falls through to the test below and is reported as
+          # "built fine, produced nothing".
+          if ($LASTEXITCODE -ne 0) { throw "the WiX build failed with exit code $LASTEXITCODE" }
           $msi = Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi | Select-Object -First 1
           if (-not $msi) { throw "The WiX build produced no .msi" }
           Copy-Item $msi.FullName "dist/HospitalNode-$env:VERSION-x64.msi"

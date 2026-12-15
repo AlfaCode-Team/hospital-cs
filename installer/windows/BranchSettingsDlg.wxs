@@ -44,19 +44,28 @@
           serves, syncs, and files this clinic's patients under another one.
           Hence the wording, and hence Next being dead until it is filled in.
         -->
+        <!--
+          NO NoPrefix ON A LABEL THAT CARRIES AN ACCELERATOR. NoPrefix tells
+          MSI to draw the ampersand as a literal character instead of
+          underlining the next letter, so "&amp;Branch id" renders as
+          "&Branch id" and the keyboard shortcut does not exist. WixUI's own
+          dialogs set it on Title and Description, which contain no ampersand -
+          copying the attribute along with the geometry is how it got here.
+          Title, Description and PortNote keep it for that reason.
+        -->
         <Control Id="BranchIdLabel" Type="Text" X="20" Y="55" Width="320" Height="10"
-                 Transparent="yes" NoPrefix="yes" Text="&amp;Branch id (required)" />
+                 Transparent="yes" Text="&amp;Branch id (required)" />
         <Control Id="BranchIdEdit" Type="Edit" X="20" Y="66" Width="320" Height="18"
                  Property="HMS_BRANCH_ID" Indirect="no" />
 
         <Control Id="BranchCodeLabel" Type="Text" X="20" Y="90" Width="320" Height="10"
-                 Transparent="yes" NoPrefix="yes"
+                 Transparent="yes"
                  Text="Branch &amp;code — the short one, used in patient numbers" />
         <Control Id="BranchCodeEdit" Type="Edit" X="20" Y="101" Width="100" Height="18"
                  Property="HMS_BRANCH_CODE" Indirect="no" />
 
         <Control Id="PeerLabel" Type="Text" X="20" Y="125" Width="320" Height="10"
-                 Transparent="yes" NoPrefix="yes" Text="Cloud &amp;address, e.g. https://hospital.example.org" />
+                 Transparent="yes" Text="Cloud &amp;address (production is already filled in)" />
         <Control Id="PeerEdit" Type="Edit" X="20" Y="136" Width="320" Height="18"
                  Property="HMS_SYNC_PEER_URL" Indirect="no" />
 
@@ -66,12 +75,12 @@
           declared Hidden in Package.wxs, which is what keeps it out of a log.
         -->
         <Control Id="KeyLabel" Type="Text" X="20" Y="160" Width="320" Height="10"
-                 Transparent="yes" NoPrefix="yes" Text="&amp;Sync key for this branch" />
+                 Transparent="yes" Text="&amp;Sync key for this branch" />
         <Control Id="KeyEdit" Type="Edit" X="20" Y="171" Width="320" Height="18"
                  Property="HMS_SYNC_KEY" Password="yes" Indirect="no" />
 
         <Control Id="PortLabel" Type="Text" X="20" Y="195" Width="320" Height="10"
-                 Transparent="yes" NoPrefix="yes" Text="Console &amp;port on this machine" />
+                 Transparent="yes" Text="Console &amp;port on this machine" />
         <Control Id="PortEdit" Type="Edit" X="20" Y="206" Width="60" Height="18"
                  Property="HMS_HTTP_PORT" Indirect="no" />
         <Control Id="PortNote" Type="Text" X="90" Y="209" Width="250" Height="20"

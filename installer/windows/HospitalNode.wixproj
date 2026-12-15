@@ -38,7 +38,15 @@
     <!-- Overridden by CI from the tag. See the version rules in README.md. -->
     <Version Condition="'$(Version)' == ''">0.1.0</Version>
 
-    <DefineConstants>PublishFolder=$(PublishFolder)</DefineConstants>
+    <!--
+      BOTH of these have to be listed. DefineConstants is the ONLY bridge
+      between an MSBuild property and the WiX preprocessor: declaring <Version>
+      above makes it an MSBuild property and nothing more, and Package.wxs
+      reading $(Version) then fails the build with WIX0150, undefined
+      preprocessor variable. That is not theoretical - it is how the first
+      Windows CI run ended. Add a $(…) to a .wxs file and add it here too.
+    -->
+    <DefineConstants>PublishFolder=$(PublishFolder);Version=$(Version)</DefineConstants>
     <SuppressIces>ICE61</SuppressIces>
   </PropertyGroup>
 

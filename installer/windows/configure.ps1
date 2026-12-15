@@ -15,7 +15,7 @@
 
         powershell -ExecutionPolicy Bypass -File configure.ps1 `
             -InstallFolder "C:\Program Files\HKM Hospital Node" `
-            -PeerUrl "https://hospital.example.org" -SyncKey "..."
+            -PeerUrl "https://hkm-hsm.com" -SyncKey "..."
         net stop hkm-hospital-kla && net start hkm-hospital-kla
 
     ANYTHING LEFT EMPTY KEEPS WHAT THE EXISTING FILE SAYS. That is not a
