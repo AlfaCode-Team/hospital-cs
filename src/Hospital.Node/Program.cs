@@ -111,8 +111,6 @@ try
         problems.Add(bindProblem);
     }
 
-    binding = resolved;
-
     if (problems.Count > 0)
     {
         Console.Error.WriteLine("This node is not configured yet:");
@@ -124,10 +122,68 @@ try
         }
 
         Console.Error.WriteLine();
-        Console.Error.WriteLine("Set them in the environment, then run \"Hospital.Node check\".");
+
+        // ── THE FILE TO EDIT, NAMED — AND CREATED IF THERE IS NONE ──────────
+        //
+        // "Set them in the environment" is an instruction for somebody who
+        // already knows this node reads a .env. The person meeting this message
+        // has a single downloaded executable, and the three cases below are the
+        // three things they can usefully be told: here is the file I just made
+        // you, here is the file you already have, or — for a service, which has
+        // nobody watching — the variable to set.
+        if (configuration.Files.Count > 0)
+        {
+            // THE FILE IS FOUND AND STILL INCOMPLETE, which is the SECOND run:
+            // the template was written, and the branch id was not filled in. The
+            // path is what makes that actionable, and it is not always where the
+            // person expects — Load searches parent directories too.
+            Console.Error.WriteLine($"Fill them in at {configuration.Files[^1]}, then run \"Hospital.Node check\".");
+        }
+        else if (Environment.UserInteractive)
+        {
+            // NOT FOR A SERVICE. UserInteractive is false under the Windows
+            // service manager, and a service that writes into its own Program
+            // Files folder on every failed start is a different fault from the
+            // one being fixed. An MSI-installed node already has its .env,
+            // written by configure.ps1 before the service was ever registered.
+            var template = EnvFile.WriteTemplate();
+
+            if (template.Written)
+            {
+                Console.Error.WriteLine($"A settings file has been created for you: {template.Path}");
+                Console.Error.WriteLine("Open it, fill in HMS_BRANCH_ID, then run \"Hospital.Node check\".");
+            }
+            else if (template.Error is { Length: > 0 } error)
+            {
+                Console.Error.WriteLine($"Tried to write a settings file at {template.Path} and could not: {error}");
+                Console.Error.WriteLine("Create it by hand there, or run the node from a folder you can write to.");
+            }
+            else
+            {
+                Console.Error.WriteLine($"Edit {template.Path}, then run \"Hospital.Node check\".");
+            }
+        }
+        else
+        {
+            Console.Error.WriteLine(
+                "Set them in the environment, or in a .env file beside the node, then run \"Hospital.Node check\".");
+        }
 
         return 2;
     }
+
+    // MOVED OFF A BUSY PORT, BUT ONLY WHEN THIS PROCESS IS GOING TO SERVE.
+    // "install" must report the port the service will be given and "status" must
+    // ask about the port it already has — neither may wander onto a free one.
+    // Only "run" binds, so only "run" needs a port it can actually have.
+    //
+    // AFTER THE CONFIGURATION REPORT, NOT BEFORE IT. Resolving the bind has to
+    // happen first, because a refusal to serve in clear text is one of the
+    // problems printed above — but CHOOSING ANOTHER PORT logs "the port moved",
+    // and a node that is about to refuse to start never uses the port it was
+    // moved to. That line was the first thing an unconfigured node printed, and
+    // it described something that did not happen.
+    binding = verb is "run" ? resolved?.OnAFreePort(logger) : resolved;
 
     return await ServiceCommandLine.RunAsync(args, options, BuildComponents, logger).ConfigureAwait(false);
 }
@@ -144,6 +200,13 @@ finally
     {
         closeable.Dispose();
     }
+
+    // LAST, AND ONLY FOR A WINDOW THIS PROCESS OWNS. In the finally rather than
+    // beside the configuration report, because every way out of this program
+    // ends here — a refusal to start, a crash with a stack trace, and a serve
+    // that stopped — and all three of them were invisible to somebody who
+    // double-clicked the executable. See ConsoleWindow.
+    ConsoleWindow.HoldOpen(args);
 }
 
 // ── Composition ─────────────────────────────────────────────────────────────

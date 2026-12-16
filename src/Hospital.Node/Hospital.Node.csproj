@@ -60,6 +60,17 @@
     <EmbeddedResource Include="Ui/console.js" LogicalName="ui/console.js" />
   </ItemGroup>
 
+  <!--
+    THE SETTINGS TEMPLATE IS PART OF THE BINARY TOO, and the repository's own
+    file is what is embedded rather than a copy of it — so a setting documented
+    in .env.example is documented in the file a downloaded node writes for
+    itself, with no second place to keep in step. EnvFile.WriteTemplate looks it
+    up by this LogicalName.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="../../.env.example" LogicalName="settings/env.example" />
+  </ItemGroup>
+
   <ItemGroup>
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
       <_Parameter1>Hospital.Tests</_Parameter1>

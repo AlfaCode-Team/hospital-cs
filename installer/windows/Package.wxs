@@ -179,10 +179,11 @@
       THE FIVE THINGS MSI CANNOT DO BY ITSELF.
 
       Each runs elevated (Impersonate="no") and after the files are in place.
-      Return="check" on the install path means a failure rolls the install
-      back; Return="ignore" on the uninstall path means a service that was
-      already stopped, or already gone, does not block a removal — the usual
-      reason somebody is uninstalling is that something is already wrong.
+      Return="check" means a failure rolls the install back; Return="ignore"
+      means it does not. Which of the two each action gets is the difference
+      between an installation that reports a problem and one that throws itself
+      away over a problem the person could have fixed in a minute — see the note
+      on StartNodeService.
 
       TYPE 34 (a Directory plus an ExeCommand), NOT the Util extension's
       QuietExec. QuietExec's binary is named per architecture — Wix4UtilCA_X64
@@ -214,9 +215,30 @@
                   ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; install"
                   Execute="deferred" Impersonate="no" Return="check" />
 
+    <!--
+      ═══════════════════════════════════════════════════════════════════════
+      THE ONE INSTALL ACTION THAT MAY FAIL WITHOUT FAILING THE INSTALL.
+
+      `start` waits up to 60 seconds for the service to reach Running and
+      returns non-zero otherwise (ServiceCommandLine.Start). With Return="check"
+      that made EVERY reason a node might not come up yet — a port already taken
+      on a shared clinic PC, a data root the service account cannot write, a
+      branch id the cloud has not been told about — tear the whole installation
+      down and leave the person with a rolled-back machine and no diagnostic.
+      That is the wrong trade: the files, the service registration and the
+      settings file are all correct by this point, and starting is the one step
+      that can be retried by hand in a second.
+
+      SO A NODE THAT WILL NOT START IS NOW AN INSTALLED NODE THAT IS STOPPED.
+      `Hospital.Node.exe status` says why, and the Start Menu entry is there to
+      try again. ConfigureNode and InstallNodeService keep Return="check",
+      because nothing can be retried if the settings were never written or the
+      service was never registered.
+      ═══════════════════════════════════════════════════════════════════════
+    -->
     <CustomAction Id="StartNodeService" Directory="INSTALLFOLDER"
                   ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; start"
-                  Execute="deferred" Impersonate="no" Return="check" />
+                  Execute="deferred" Impersonate="no" Return="ignore" />
 
     <CustomAction Id="StopNodeService" Directory="INSTALLFOLDER"
                   ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; stop"

@@ -265,6 +265,119 @@ public static class EnvFileTests
             Assert.Equal(0, load.Problems.Count, string.Join(" | ", load.Problems));
             Assert.Equal("set", Environment.GetEnvironmentVariable("HMS_TEST_BOM"));
         });
+
+        // ── The template a downloaded executable writes for itself ──────────
+        //
+        // WHY THESE ARE HERE: the fault they close is a node that printed what
+        // it needed into a window that closed, to a person who had no file to
+        // put the answers in. The template is what turns that message into
+        // something actionable, so "it is in the build" and "it carries no
+        // secret" are both load-bearing rather than cosmetic.
+
+        tests.Add("env", "the settings template is compiled into the node", async () =>
+        {
+            await Task.CompletedTask;
+
+            var template = EnvFile.Template;
+
+            // A MISSING RESOURCE THROWS, so reaching here is most of the test.
+            // The rest is that it is the real template and not an empty stream:
+            // the three settings every node needs are named in it.
+            Assert.Contains(template, "HMS_BRANCH_ID");
+            Assert.Contains(template, "HMS_SYNC_PEER_URL");
+            Assert.Contains(template, "HMS_HTTP_PORT");
+        });
+
+        tests.Add("env", "the template carries no branch identity and no key", async () =>
+        {
+            await Task.CompletedTask;
+
+            // THE ONE PROPERTY THAT MATTERS MORE THAN THE FEATURE. This file is
+            // embedded in a published binary and that binary is a public
+            // download: a template generated from a working branch would hand
+            // every person who downloads it that branch's sync key, which is
+            // the credential the cloud authenticates the branch by.
+            foreach (var line in EnvFile.Template.Split('\n'))
+            {
+                var trimmed = line.Trim();
+
+                if (trimmed.StartsWith('#'))
+                {
+                    continue;
+                }
+
+                foreach (var key in new[] { "HMS_BRANCH_ID", "HMS_SYNC_KEY", "HMS_TLS_PFX_PASSWORD" })
+                {
+                    if (trimmed.StartsWith(key + "=", StringComparison.Ordinal))
+                    {
+                        Assert.Equal(key + "=", trimmed, $"{key} has a value in the shipped template.");
+                    }
+                }
+            }
+        });
+
+        tests.Add("env", "a node with no settings file is given one to edit", async () =>
+        {
+            await Task.CompletedTask;
+
+            var directory = Empty();
+
+            var written = EnvFile.WriteTemplate(directory);
+
+            Assert.True(written.Written, "The template was not written.");
+            Assert.False(written.Existed);
+            Assert.Null(written.Error);
+            Assert.Equal(Path.Combine(directory, ".env"), written.Path);
+
+            // AND THE FILE IT WROTE IS ONE THE LOADER FINDS AND READS. A
+            // template that parses into problems would replace "you have no
+            // settings" with "your settings are wrong", which is worse.
+            var load = EnvFile.Load(startDirectory: directory);
+
+            Assert.Equal(1, load.Files.Count);
+            Assert.Equal(0, load.Problems.Count, string.Join(" | ", load.Problems));
+
+            // AND IT STILL REFUSES TO START, because the template cannot know
+            // the branch id. The file exists so the person has somewhere to put
+            // it, not so the node pretends it was told.
+            Assert.Equal("", Environment.GetEnvironmentVariable("HMS_BRANCH_ID") ?? "");
+        });
+
+        tests.Add("env", "an existing settings file is never overwritten", async () =>
+        {
+            await Task.CompletedTask;
+
+            var directory = Empty();
+            var path = Path.Combine(directory, ".env");
+
+            // What a configured branch's file looks like: an identity and a key.
+            File.WriteAllText(path, "HMS_BRANCH_ID=0c5f5f1a-0000-4000-8000-000000000001\n");
+
+            var written = EnvFile.WriteTemplate(directory);
+
+            Assert.True(written.Existed, "An existing file was not reported as existing.");
+            Assert.False(written.Written);
+
+            // THE PROPERTY, NOT THE FLAG. Overwriting here would blank a live
+            // branch's identity and its sync key, and the node would come back
+            // up as a node the cloud does not know.
+            Assert.Contains(File.ReadAllText(path), "0c5f5f1a-0000-4000-8000-000000000001");
+        });
+    }
+
+    /// <summary>A directory with nothing in it, outside the repository.</summary>
+    /// <remarks>
+    /// NOT <see cref="Write"/>: these tests are about the case where there is no
+    /// settings file at all, and Write's whole job is to put one there.
+    /// </remarks>
+    private static string Empty()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "hms-env-" + Guid.NewGuid().ToString("n"));
+
+        Directory.CreateDirectory(directory);
+        Scratch.Add(directory);
+
+        return directory;
     }
 
     /// <summary>Temporary directories to delete when the suite ends.</summary>
