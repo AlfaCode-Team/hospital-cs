@@ -395,6 +395,47 @@ public static class ConsoleTests
             await Task.CompletedTask;
         });
 
+        /*
+         * EVERY CALL THIS CONSOLE MAKES ON A TIMER DECLARES ITSELF.
+         *
+         * THE DEFECT THIS EXISTS FOR HAS ALREADY HAPPENED ONCE, in the cloud and
+         * then again here: the fifteen-minute sign-out is measured on the server
+         * from the last sign of a person, every authenticated request counted,
+         * and this console polls its queue tiles and its sync chip every twenty
+         * seconds — so a reception terminal left open was signed in all night
+         * and the timeout only ever fired on a closed browser.
+         *
+         * A forgotten `true` on one call inside the timer re-breaks it SILENTLY:
+         * the console looks right, the sign-out never comes, and nothing fails.
+         * Nothing but this can see it.
+         */
+        tests.Add("console", "nothing the console polls for counts as somebody being there", async () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            Assert.Contains(js, "X-Hms-Activity");
+
+            // ANCHORED ON THE DECLARATION, NOT THE NAME. `startPolling` is
+            // CALLED before it is declared, and a scan from the first mention
+            // would read the block after the call site — a different function
+            // entirely, and a test that passes on code it never saw.
+            foreach (var name in new[] { "function startPolling", "'visibilitychange'" })
+            {
+                var body = Block(js, name);
+
+                foreach (Match call in Regex.Matches(body, @"(refreshQueues|refreshChip|refreshNode)\(([^)]*)\)"))
+                {
+                    Assert.True(
+                        call.Groups[2].Value.Contains("true", StringComparison.Ordinal),
+                        $"'{call.Value}' runs on a timer inside {name} and does not declare itself "
+                        + "background, so it slides the server's idle window and the console is "
+                        + "never signed out.");
+                }
+            }
+
+            await Task.CompletedTask;
+        });
+
         tests.Add("console", "the console's search ceiling is the repository's", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();
@@ -529,6 +570,37 @@ public static class ConsoleTests
     /// reads a false alarm.
     /// </para>
     /// </remarks>
+    /// <summary>
+    /// The braces-balanced body that follows the first mention of <paramref name="anchor"/>.
+    /// </summary>
+    /// <remarks>
+    /// A SCAN AND NOT A REGEX, for the reason the api() scanner below gives: a
+    /// pattern that stopped at the first <c>}</c> would read half of a handler
+    /// and pass a test on the half it never saw.
+    /// </remarks>
+    private static string Block(string js, string anchor)
+    {
+        var at = js.IndexOf(anchor, StringComparison.Ordinal);
+
+        Assert.True(at >= 0, $"the console no longer has a '{anchor}'.");
+
+        var open = js.IndexOf('{', at);
+
+        Assert.True(open >= 0, $"'{anchor}' is not followed by a block.");
+
+        var depth = 0;
+
+        for (var i = open; i < js.Length; i++)
+        {
+            if (js[i] == '{') { depth++; }
+            else if (js[i] == '}' && --depth == 0) { return js[open..(i + 1)]; }
+        }
+
+        Assert.Fail($"'{anchor}' has an unbalanced block.");
+
+        return "";
+    }
+
     private static string Code(string text)
     {
         var stripped = Regex.Replace(text, @"/\*.*?\*/", " ", RegexOptions.Singleline);

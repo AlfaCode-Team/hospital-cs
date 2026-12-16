@@ -90,6 +90,26 @@ public sealed class AccessService : IAccessService
     private readonly Func<CloudIdentity>? _cloudFactory;
 
     /// <summary>
+    /// The audit trail, when the node wired one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// SIGN-IN IS THE ONE ACT THE FALLBACK STAGE CANNOT CATCH. Every other write
+    /// runs as a known user, so <see cref="AuditFallbackStage"/> can attribute it.
+    /// The login route is unguarded by definition — there is no identity until it
+    /// succeeds — and the person it concerns is named in the request rather than on
+    /// the session, so these three lines are written by hand.
+    /// </para>
+    /// <para>
+    /// OPTIONAL, LIKE THE LOGGER. Every test in the suite builds this service
+    /// directly; a required parameter would have meant editing all of them to assert
+    /// nothing new. A null trail writes no lines and changes no behaviour, which is
+    /// what a unit test of sign-in wants.
+    /// </para>
+    /// </remarks>
+    private readonly AuditTrail? _audit;
+
+    /// <summary>
     /// How stale a session's <c>last_seen_at</c> may get before it is rewritten.
     /// </summary>
     /// <remarks>
@@ -109,8 +129,11 @@ public sealed class AccessService : IAccessService
         IPermits permits,
         AccessSettings settings,
         ILoggerPort? logger = null,
-        Func<CloudIdentity>? cloudFactory = null)
+        Func<CloudIdentity>? cloudFactory = null,
+        AuditTrail? audit = null)
     {
+        _audit = audit;
+
         _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
         _state = state ?? throw new ArgumentNullException(nameof(state));
         _sync = sync ?? throw new ArgumentNullException(nameof(sync));
@@ -148,10 +171,12 @@ public sealed class AccessService : IAccessService
         // ── 1. The cloud decides ──────────────────────────────────────────────
         CloudSession session;
 
-        using (var cloud = _cloudFactory is null
-            ? new CloudIdentity(_settings.PeerUrl, _settings.AllowInsecure)
-            : _cloudFactory())
+        try
         {
+            using var cloud = _cloudFactory is null
+                ? new CloudIdentity(_settings.PeerUrl, _settings.AllowInsecure)
+                : _cloudFactory();
+
             session = await cloud.SignInAsync(
                 username,
                 request.Password,
@@ -159,6 +184,32 @@ public sealed class AccessService : IAccessService
                     ? request.ClientName
                     : $"hkm-hospital-node/{_settings.BranchCode}",
                 cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // A REFUSED SIGN-IN IS THE LINE WORTH HAVING. Repeated failures against
+            // one username on one branch machine is what somebody reviewing the log
+            // is looking for, and it is the only trace of an attempt that left no
+            // session behind. The exception is re-thrown untouched: the caller's
+            // 401 and its message are not this method's to change.
+            //
+            // NO USER ID, BECAUSE THERE IS NONE. Nobody signed in, so there is
+            // nobody to attribute it to; the username as TYPED is the evidence, and
+            // it goes in the details rather than the username column so that a
+            // mistyped or invented name cannot be mistaken for a known account.
+            await RecordAsync(
+                "login.failed",
+                userId: null,
+                username: null,
+                details: new Dictionary<string, object?>(3, StringComparer.Ordinal)
+                {
+                    ["attempted"] = username,
+                    ["client"] = request.ClientName.Length > 0 ? request.ClientName : null,
+                    ["reason"] = e.Message,
+                },
+                cancellationToken).ConfigureAwait(false);
+
+            throw;
         }
 
         // ── 2. Bring the tenant down ──────────────────────────────────────────
@@ -196,6 +247,21 @@ public sealed class AccessService : IAccessService
             session.BranchId ?? _settings.BranchId,
             expires,
             stamp,
+            cancellationToken).ConfigureAwait(false);
+
+        // AFTER THE SESSION EXISTS, NOT AFTER THE CLOUD SAID YES. Between those two
+        // points the hydration can fail and this method can still throw, and a
+        // "signed in" line for a sign-in that did not finish is a line that makes
+        // the log wrong. From here the session is in the table and the person is in.
+        await RecordAsync(
+            "login.success",
+            userId,
+            session.Username.Length > 0 ? session.Username : username,
+            new Dictionary<string, object?>(2, StringComparer.Ordinal)
+            {
+                ["client"] = request.ClientName.Length > 0 ? request.ClientName : null,
+                ["idleMinutes"] = Math.Max(1, _settings.IdleTimeoutMinutes),
+            },
             cancellationToken).ConfigureAwait(false);
 
         // ── THIS COMPUTER'S CLOCK ─────────────────────────────────────────────
@@ -303,6 +369,7 @@ public sealed class AccessService : IAccessService
     /// <inheritdoc />
     public async Task<SignedInUser?> ResolveAsync(
         string token,
+        bool slide = true,
         CancellationToken cancellationToken = default)
     {
         // A token of the wrong shape is a malformed client, not a lookup. The
@@ -323,7 +390,12 @@ public sealed class AccessService : IAccessService
             return null;
         }
 
-        if (ShouldTouch(session.LastSeenAt, now))
+        // A REQUEST THE SOFTWARE MADE ON ITS OWN DOES NOT SLIDE THE WINDOW, and
+        // nothing else about it changes: it still resolves, still answers, still
+        // fails once the session has expired. Without this the console's own
+        // twenty-second poll held every session open indefinitely, so the
+        // fifteen-minute timeout only ever fired on a closed browser.
+        if (slide && ShouldTouch(session.LastSeenAt, now))
         {
             await _sessions.TouchAsync(
                 session.Id,
@@ -442,10 +514,75 @@ public sealed class AccessService : IAccessService
     }
 
     /// <inheritdoc />
-    public Task LogoutAsync(string token, CancellationToken cancellationToken = default) =>
-        LooksLikeToken(token)
-            ? _sessions.EndAsync(token, LocalStore.Stamp(_clock.UtcNow), cancellationToken)
-            : Task.CompletedTask;
+    /// <remarks>
+    /// THE SESSION IS READ BEFORE IT IS ENDED, only so the line can name who left.
+    /// <see cref="SessionRepository.EndAsync"/> addresses the row by token digest
+    /// and reports nothing about its owner, and a sign-out attributed to nobody
+    /// would be the one audit line that cannot be joined to the sign-in it closes.
+    /// It is one indexed read on a path that runs once a shift.
+    /// </remarks>
+    public async Task LogoutAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (!LooksLikeToken(token))
+        {
+            return;
+        }
+
+        var now = LocalStore.Stamp(_clock.UtcNow);
+
+        // BEFORE THE END, because afterwards the row no longer matches: FindAsync
+        // filters on `ended_at IS NULL`.
+        var session = _audit is null
+            ? null
+            : await _sessions.FindAsync(token, now, cancellationToken).ConfigureAwait(false);
+
+        await _sessions.EndAsync(token, now, cancellationToken).ConfigureAwait(false);
+
+        if (session is not null)
+        {
+            await RecordAsync(
+                "logout",
+                session.UserId,
+                session.Username,
+                details: null,
+                cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Write one access line, if this node has an audit trail.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THE ACTION STRINGS ARE THE CLOUD'S — <c>login.success</c>,
+    /// <c>login.failed</c>, <c>logout</c> — checked against
+    /// <c>hkm-plugin-hospital</c>'s own rather than invented here. This table
+    /// synchronises, so the owner reads branch lines and cloud lines in one list,
+    /// and two spellings of one event would read as two different events.
+    /// </para>
+    /// <para>
+    /// <see cref="AuditTrail.RecordAsync"/> ALREADY SWALLOWS ITS OWN FAILURES, so
+    /// there is no try here: a sign-in must not fail because a log line did, and
+    /// adding a second guard would only hide which of the two swallowed it.
+    /// </para>
+    /// </remarks>
+    private Task RecordAsync(
+        string action,
+        string? userId,
+        string? username,
+        IReadOnlyDictionary<string, object?>? details,
+        CancellationToken cancellationToken) =>
+        _audit is null
+            ? Task.CompletedTask
+            : _audit.RecordAsync(
+                action,
+                entity: "hms_sessions",
+                entityId: null,
+                userId: userId,
+                username: username,
+                details: details,
+                ip: null,
+                cancellationToken: cancellationToken);
 
     /// <summary>
     /// Fetch this branch's data, and decide how hard to insist.
