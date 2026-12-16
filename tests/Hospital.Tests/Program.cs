@@ -28,6 +28,9 @@ ConsoleTests.Register(registry);
 ScreenTests.Register(registry);
 WiringTests.Register(registry);
 EnvFileTests.Register(registry);
+AuditTests.Register(registry);
+ConsultationFeeTests.Register(registry);
+ListQueryTests.Register(registry);
 
 var filter = args.Length == 0 ? null : string.Join(" ", args);
 

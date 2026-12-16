@@ -14,9 +14,14 @@ apart silently, one screen at a time, with nothing to report it.
 So the PHP is the source and this emits the node's copy. Run it after any change
 to those three files, and commit the result.
 
+THE OUTPUT PATH IS THE ONE Hospital.Screens.csproj EMBEDS. Writing it anywhere
+else leaves the binary on the committed copy and `git diff` silent, because the
+file that was written is not tracked -- which is exactly how this manifest once
+sat twelve screens behind for a fortnight.
+
     python3 tools/console-manifest.py \
-        ../../PROJECTS/hospital \
-        src/Hospital.Node/Console/console-manifest.json
+        ../hospital \
+        src/Hospital.Screens/console-manifest.json
 
 WHAT IT DOES NOT CARRY, AND WHY.
 

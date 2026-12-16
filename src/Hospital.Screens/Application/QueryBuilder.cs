@@ -21,9 +21,9 @@ namespace Hospital.Screens.Application;
 /// </para>
 /// <para>
 /// EVERY QUERY IS BRANCH-SCOPED AND SKIPS VOIDED ROWS. Both are added here
-/// rather than written into each of the seventy-six specs, because a spec that
+/// rather than written into each of the eighty-eight specs, because a spec that
 /// forgot either would read another branch's patients or resurrect a cancelled
-/// record, and seventy-six chances to forget is not a safe design. A caller that
+/// record, and eighty-eight chances to forget is not a safe design. A caller that
 /// genuinely wants voided rows asks for them; it cannot ask for another branch.
 /// </para>
 /// </remarks>
@@ -55,6 +55,7 @@ internal static class QueryBuilder
         };
 
         sql.Append(Conditions(spec, search, includeVoided, hasVoidedColumn, parameters));
+        sql.Append(Grouping(spec));
 
         if (!string.IsNullOrWhiteSpace(spec.Order))
         {
@@ -83,10 +84,23 @@ internal static class QueryBuilder
             ["branch"] = branchId,
         };
 
-        var sql = new StringBuilder("SELECT COUNT(*) FROM \"")
+        // A GROUPED SCREEN COUNTS GROUPS. `SELECT COUNT(*) ... GROUP BY x`
+        // answers one row PER GROUP, so QueryOne would read the first group's
+        // size as the total and the pager would offer one page of fifty when
+        // there are two hundred facilities. Wrapping it is the whole fix.
+        var grouping = Grouping(spec);
+
+        var sql = new StringBuilder("SELECT COUNT(*) FROM ")
+            .Append(grouping.Length > 0 ? "(SELECT 1 FROM \"" : "\"")
             .Append(spec.Table)
             .Append("\" AS t")
-            .Append(Conditions(spec, search, includeVoided, hasVoidedColumn, parameters));
+            .Append(Conditions(spec, search, includeVoided, hasVoidedColumn, parameters))
+            .Append(grouping);
+
+        if (grouping.Length > 0)
+        {
+            sql.Append(')');
+        }
 
         return Bound(sql.ToString(), parameters, userId);
     }
@@ -156,9 +170,11 @@ internal static class QueryBuilder
     /// Binds <c>:user</c> only when the statement actually names it.
     /// </summary>
     /// <remarks>
-    /// Two of the seventy-six screens need the signed-in person to answer a
-    /// column — whether a message has been read is a fact about a READER, not
-    /// about the message. The rest do not, and Microsoft.Data.Sqlite refuses a
+    /// Three of the eighty-eight screens need the signed-in person to answer a
+    /// column or to narrow the rows — whether a message has been read is a fact
+    /// about a READER and not about the message, "sent" means what THIS person
+    /// sent, and an alert is addressed to a person or to a role they hold. The
+    /// rest do not, and Microsoft.Data.Sqlite refuses a
     /// parameter the statement never mentions, so binding it unconditionally
     /// would break every other screen to serve those two.
     /// </remarks>
@@ -264,6 +280,20 @@ internal static class QueryBuilder
     }
 
     /// <summary>
+    /// A spec's GROUP BY, or nothing at all.
+    /// </summary>
+    /// <remarks>
+    /// Reduced to a single column the same way <see cref="Order"/> is, and for
+    /// the same reason: the clause comes from a file in the assembly, but a
+    /// future edit to that file must not be able to turn it into a second
+    /// statement however it is written.
+    /// </remarks>
+    private static string Grouping(QuerySpec spec) =>
+        string.IsNullOrWhiteSpace(spec.Group)
+            ? string.Empty
+            : " GROUP BY t.\"" + First(spec.Group!) + '"';
+
+    /// <summary>
     /// A spec's order clause, reduced to a column and a direction.
     /// </summary>
     /// <remarks>
@@ -274,10 +304,17 @@ internal static class QueryBuilder
     private static string Order(string order)
     {
         var parts = order.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var column = parts.Length > 0 ? parts[0] : "created_at";
         var descending = parts.Length > 1
             && string.Equals(parts[1], "desc", StringComparison.OrdinalIgnoreCase);
 
-        return "\"" + column + "\"" + (descending ? " DESC" : " ASC");
+        return "\"" + First(order) + "\"" + (descending ? " DESC" : " ASC");
+    }
+
+    /// <summary>The first word of a clause, which is the column it names.</summary>
+    private static string First(string clause)
+    {
+        var parts = clause.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        return parts.Length > 0 ? parts[0] : "created_at";
     }
 }

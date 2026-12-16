@@ -12,7 +12,8 @@ namespace Hospital.Screens.Domain;
 /// Its console says a visit row shows a <c>patient_name</c>; which table that
 /// comes from and how it is reached lives in PHP repositories. So the mapping is
 /// authored in <c>console-screens.json</c> and checked, every column of it,
-/// against the embedded schema by <c>ConsoleTests</c>.
+/// against the embedded schema by <c>ScreenTests</c>, which runs every one of
+/// the statements; <c>ListQueryTests</c> reads the rows back.
 /// </para>
 /// <para>
 /// A COLUMN IS NEVER INVENTED. Where the branch schema genuinely cannot answer a
@@ -28,7 +29,15 @@ public sealed record QuerySpec(
     string? Where,
     IReadOnlyList<string> Search,
     IReadOnlyDictionary<string, Derived> Columns,
-    IReadOnlyList<string> Omit);
+    IReadOnlyList<string> Omit,
+
+    // ONE COLUMN TO COLLAPSE THE ROWS ONTO, AND ONE SCREEN NEEDS IT.
+    // `referral-partners` is a row per FACILITY, not a row per referral: the
+    // cloud reads it as a GROUP BY facility_name with three counts beside it,
+    // and without this the same hospital would appear once for every patient
+    // ever sent there. Every other screen leaves it null, and the builder adds
+    // no GROUP BY at all when it is.
+    string? Group = null);
 
 /// <summary>
 /// A column assembled rather than selected: the same column under another name,
