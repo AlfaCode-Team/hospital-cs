@@ -2897,6 +2897,17 @@ CREATE TABLE "hms_visits" (
     "created_by" TEXT,
     "updated_at" TEXT NOT NULL,
     "updated_by" TEXT,
+    -- The consultation the visit was opened for, what it cost, and whether that
+    -- has to be cleared before a doctor may open it. Added by the cloud's
+    -- 2026_12_15_000002_add_consultation_fee_to_visits, which says in as many
+    -- words that this file must gain all three or a push carrying them meets a
+    -- branch table with no such column. The fee is a SNAPSHOT for the reason
+    -- bill items snapshot a unit price: raising the price tomorrow must not
+    -- change what today's visit was gated on. `fee_required` defaults to 0 so
+    -- visits that predate the gate are not retro-gated on upgrade day.
+    "consultation_service_id" TEXT,
+    "consultation_fee" INTEGER NOT NULL DEFAULT 0,
+    "fee_required" INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY ("id")
 );
 

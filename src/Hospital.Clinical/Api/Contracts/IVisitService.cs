@@ -26,6 +26,28 @@ public sealed record OpenVisitRequest
 
     public string? Complaint { get; init; }
 
+    /// <summary>The consultation this visit is being opened for, from the branch's price list.</summary>
+    /// <remarks>
+    /// <para>
+    /// RECORDED HERE, CHARGED IN THE CLOUD. The cloud raises the consultation's
+    /// price on the visit's bill in the same act as opening it; this node cannot
+    /// — no action on a branch creates a bill (<c>visit.charge</c>, <c>pos.sell</c>
+    /// and <c>cart.hold</c> are all refused, and there is no <c>bill.create</c>),
+    /// because a branch is not a charging station. What it CAN do is record which
+    /// consultation was given and what it cost, so the choice reaches the cloud
+    /// with the visit instead of being dropped at the desk.
+    /// </para>
+    /// <para>
+    /// THERE IS DELIBERATELY NO <c>FeeRequired</c> ON THIS REQUEST. Reception
+    /// cannot gate a visit from here, because nothing on this node can raise the
+    /// charge that would make the gate payable: the tick would produce a patient
+    /// who is refused the doctor and a cashier with no bill to take money
+    /// against. A gate this node HONOURS is one the cloud set — see
+    /// <see cref="FeeRequired"/> on <see cref="VisitDto"/>.
+    /// </para>
+    /// </remarks>
+    public string? ConsultationServiceId { get; init; }
+
     public IReadOnlyDictionary<string, string> Validate()
     {
         var errors = new Dictionary<string, string>();
@@ -98,6 +120,27 @@ public sealed record VisitDto
     public string? DoctorId { get; init; }
 
     public string? Complaint { get; init; }
+
+    /// <summary>The consultation this visit was opened for, when one was named.</summary>
+    public string? ConsultationServiceId { get; init; }
+
+    /// <summary>What that consultation cost, snapshotted when the visit was opened.</summary>
+    /// <remarks>
+    /// A SNAPSHOT, for the reason a bill item snapshots its unit price: raising
+    /// the consultation fee tomorrow must not change what today's visit was
+    /// gated on.
+    /// </remarks>
+    public long ConsultationFee { get; init; }
+
+    /// <summary>Must the fee be cleared before a doctor may open this visit?</summary>
+    /// <remarks>
+    /// SET BY THE CLOUD, ENFORCED HERE. This node never raises it — see
+    /// <see cref="OpenVisitRequest.ConsultationServiceId"/> — but it refuses the
+    /// consultation of any visit that arrives carrying it until the money is in,
+    /// so a branch cannot be the way round a hospital's own gate. False on every
+    /// visit opened before the gate existed, which is what was true of them.
+    /// </remarks>
+    public bool FeeRequired { get; init; }
 
     public string CreatedAt { get; init; } = "";
 
