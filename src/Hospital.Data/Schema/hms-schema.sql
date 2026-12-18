@@ -2268,6 +2268,12 @@ CREATE TABLE "hms_shifts" (
     "expected_cash" INTEGER,
     "difference" INTEGER,
     "close_note" TEXT,
+    -- How long a supervisor let this till stay open past the end of its shift,
+    -- and on whose authority. Both null on almost every row: see the cloud's
+    -- 2026_12_18_000001_add_shift_extension migration, which this mirrors
+    -- verbatim. A push carrying them into a table without them would fail.
+    "extended_until" TEXT,
+    "extended_by" TEXT,
     "branch_id" TEXT,
     "rev" INTEGER NOT NULL DEFAULT 0,
     "device_id" TEXT,
