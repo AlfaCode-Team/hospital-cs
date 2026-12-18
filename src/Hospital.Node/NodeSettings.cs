@@ -149,7 +149,15 @@ public sealed record NodeSettings
     {
         var scheme = binding?.Scheme ?? "http";
         var host = binding?.DialHost ?? "127.0.0.1";
-        var port = HttpPort.ToString(CultureInfo.InvariantCulture);
+
+        // THE PORT THE NODE ACTUALLY GOT, NOT THE ONE THAT WAS ASKED FOR. They
+        // differ when HMS_HTTP_PORT was already in use and NodeBinding moved to a
+        // free one. This line read HttpPort either way, so the banner cheerfully
+        // sent whoever installed the node to a port nothing was listening on —
+        // which is a worse failure than the refusal it replaced, because it looks
+        // like a working install. Null binding is the pre-bind report, where the
+        // configured number is the only one there is.
+        var port = (binding?.EndPoint.Port ?? HttpPort).ToString(CultureInfo.InvariantCulture);
         var at = $"{scheme}://{host}:{port}";
 
         return

@@ -360,6 +360,121 @@ public static class EnvFile
         }
     }
 
+    /// <summary>
+    /// Write the settings template beside the node, for somebody who has none.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THIS EXISTS BECAUSE A DOWNLOADED EXECUTABLE HAS NO SETTINGS AND NO WAY
+    /// TO LEARN WHAT THEY ARE. A single-file node double-clicked on a clinic PC
+    /// found no <c>.env</c>, printed the list of things it was never told, and
+    /// closed its own window before anybody could read it — so the whole report
+    /// was "a black window appeared and nothing happened". The template that
+    /// ships in the zip answers every one of those questions, and the person
+    /// holding the bare <c>.exe</c> was the one person who did not have it.
+    /// </para>
+    /// <para>
+    /// SO THE TEMPLATE IS COMPILED IN, the same decision and the same reason as
+    /// the console's own HTML: there is no state where the node runs and the
+    /// file explaining how to configure it is missing. It is written only when
+    /// no configuration was found at all — never over one that exists, because
+    /// the file it would overwrite is a branch's identity and its sync key.
+    /// </para>
+    /// <para>
+    /// IT CARRIES NO SECRET AND IT NEVER WILL. <c>HMS_SYNC_KEY</c> and
+    /// <c>HMS_BRANCH_ID</c> are blank in it, as they are in the repository's own
+    /// copy: a template with a real key in it would hand every download the
+    /// credential of whichever branch it was generated from. The file is still
+    /// created at 0600 on POSIX, because the next thing that happens to it is
+    /// somebody pasting a key into it.
+    /// </para>
+    /// </remarks>
+    /// <param name="directory">
+    /// Where to write it. Defaults to the directory holding this executable,
+    /// which for a published single-file node is where the person put the
+    /// <c>.exe</c> — and is one of the two places <see cref="Load"/> looks.
+    /// </param>
+    public static EnvTemplateWrite WriteTemplate(string? directory = null)
+    {
+        var folder = directory ?? AppContext.BaseDirectory;
+        var path = Path.Combine(folder, ".env");
+
+        if (File.Exists(path))
+        {
+            return new EnvTemplateWrite { Path = path, Existed = true };
+        }
+
+        try
+        {
+            // A HEADER, BECAUSE THE TEMPLATE'S OWN OPENS WITH "copy this file
+            // to .env". That instruction is right for the copy in the zip and
+            // in the repository, and wrong for this one — this IS the .env, and
+            // a person told to copy it has every reason to think nothing has
+            // happened yet. The rest of the file is kept verbatim so there is
+            // still only one place a setting is documented.
+            var preamble = string.Join(
+                "\n",
+                "# ── Created by Hospital.Node, because this machine had no settings file ──",
+                "#",
+                "# THIS IS THE FILE TO EDIT. Fill in HMS_BRANCH_ID below, then run",
+                "# \"Hospital.Node check\" to see what the node makes of it.",
+                "#",
+                "# It will hold HMS_SYNC_KEY, which is what authenticates this branch to",
+                "# the cloud — so keep it readable only by you. The notes below are the",
+                "# shipped template's, and where they say \"copy this file\" they mean the",
+                "# .env.example that travels in the zip.",
+                "",
+                "");
+
+            // NEWLINES FOR THE MACHINE IT LANDS ON. The one certain reader of
+            // this file is a person opening it in whatever editor the clinic PC
+            // has, and on Windows that has historically meant one unreadable
+            // line.
+            var text = (preamble + Template).ReplaceLineEndings(Environment.NewLine);
+
+            File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            return new EnvTemplateWrite { Path = path, Written = true };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // PROGRAM FILES IS NOT WRITABLE BY THE PERSON WHO DOUBLE-CLICKED.
+            // That is the commonest failure here and it is not worth a crash:
+            // the caller prints the path and the person creates the file.
+            return new EnvTemplateWrite { Path = path, Error = exception.Message };
+        }
+    }
+
+    /// <summary>The settings template this node carries, as shipped in .env.example.</summary>
+    /// <remarks>
+    /// ONE SOURCE OF TRUTH WITH THE REPOSITORY'S FILE. The csproj embeds
+    /// <c>.env.example</c> itself rather than a copy, so a setting documented
+    /// there is documented here, and the zip's template and the one this writes
+    /// are the same bytes.
+    /// </remarks>
+    public static string Template
+    {
+        get
+        {
+            using var stream = typeof(EnvFile).Assembly.GetManifestResourceStream(TemplateResource)
+                ?? throw new InvalidOperationException(
+                    $"The settings template [{TemplateResource}] is not in this build. "
+                    + "See the EmbeddedResource in Hospital.Node.csproj.");
+
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+
+            return reader.ReadToEnd();
+        }
+    }
+
+    /// <summary>The embedded name of the template. Must match the csproj's LogicalName.</summary>
+    private const string TemplateResource = "settings/env.example";
+
     private static string? Read(string key)
     {
         var value = Environment.GetEnvironmentVariable(key);
@@ -399,4 +514,20 @@ public sealed record EnvFileLoad
 
     /// <summary>Where the file was, for the banner's second line.</summary>
     public string? Directory => Files.Count == 0 ? null : Path.GetDirectoryName(Files[0]);
+}
+
+/// <summary>What writing the settings template did.</summary>
+public sealed record EnvTemplateWrite
+{
+    /// <summary>Where the file is, or would have been.</summary>
+    public required string Path { get; init; }
+
+    /// <summary>A file was created.</summary>
+    public bool Written { get; init; }
+
+    /// <summary>There was already one there, and it was left alone.</summary>
+    public bool Existed { get; init; }
+
+    /// <summary>Why it could not be written, if it could not.</summary>
+    public string? Error { get; init; }
 }

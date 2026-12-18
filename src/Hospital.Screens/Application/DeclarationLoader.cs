@@ -94,6 +94,20 @@ public static class DeclarationLoader
             queries[entry.Name] = ReadQuery(entry.Name, entry.Value);
         }
 
+        // A RECORD THAT OPENS WITHOUT A LIST IN FRONT OF IT STILL NEEDS A QUERY.
+        // Two of the fifty-one — a gate pass and a receipt — are printed from an
+        // id and have no screen in the sidebar, so their spec is authored under
+        // `details` instead. It is the SAME spec: `DetailAsync` looks a record's
+        // query up by the same name a list screen uses, and before this block
+        // existed both of them answered "a screen this node cannot read".
+        if (screens.RootElement.TryGetProperty("details", out var records))
+        {
+            foreach (var entry in records.EnumerateObject())
+            {
+                queries[entry.Name] = ReadQuery(entry.Name, entry.Value);
+            }
+        }
+
         var actionTables = new Dictionary<string, string>(StringComparer.Ordinal);
 
         if (screens.RootElement.TryGetProperty("action_tables", out var extra))
@@ -116,7 +130,7 @@ public static class DeclarationLoader
             }
         }
 
-        Check(byId, queries);
+        Check(byId, details, queries);
         CheckPanels(details, panels);
 
         return new Declaration(sections, byId, details, actions, queries, actionTables, panels);
@@ -127,11 +141,12 @@ public static class DeclarationLoader
     /// </summary>
     /// <remarks>
     /// A list screen with no query is a menu row that answers an error, and a
-    /// query for a screen nobody can reach is dead weight that will rot. Both
-    /// are caught here, named, and fatal.
+    /// query for a screen or record nobody can reach is dead weight that will
+    /// rot. Both are caught here, named, and fatal.
     /// </remarks>
     private static void Check(
         IReadOnlyDictionary<string, Screen> screens,
+        IReadOnlyDictionary<string, DetailType> details,
         IReadOnlyDictionary<string, QuerySpec> queries)
     {
         var missing = screens.Values
@@ -148,8 +163,12 @@ public static class DeclarationLoader
                 + string.Join(", ", missing));
         }
 
+        // A QUERY MAY BELONG TO A SCREEN OR TO A RECORD, and nothing else. A
+        // record that opens from an id without a list in front of it is still
+        // something this node reads; a key that is neither is a typo, and the
+        // screen it was meant for is the one that answers an error.
         var orphans = queries.Keys
-            .Where(id => !screens.ContainsKey(id))
+            .Where(id => !screens.ContainsKey(id) && !details.ContainsKey(id))
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToList();
 
@@ -274,10 +293,10 @@ public static class DeclarationLoader
     /// A panel query must name a panel that exists.
     /// </summary>
     /// <remarks>
-    /// The other direction is deliberately NOT fatal. Three of the eighteen
-    /// panels — a bill, a claim form, a lab sheet — are documents the cloud
-    /// assembles across several tables, and this node says so on the panel
-    /// instead of pretending. A spec pointing at nothing, though, is a typo that
+    /// The other direction is deliberately NOT fatal. Four of the twenty
+    /// panels — a bill, a claim form, a lab sheet, and what is left on a
+    /// patient's package — are worked out in the cloud across several tables,
+    /// and this node says so on the panel instead of pretending. A spec pointing at nothing, though, is a typo that
     /// would show as an empty panel for ever.
     /// </remarks>
     private static void CheckPanels(
@@ -331,7 +350,8 @@ public static class DeclarationLoader
             Text(e, "where"),
             Strings(e, "search"),
             columns,
-            Strings(e, "omit"));
+            Strings(e, "omit"),
+            Text(e, "group"));
     }
 
     private static RowSpec? ReadRow(JsonElement e)

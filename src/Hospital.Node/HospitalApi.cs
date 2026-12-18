@@ -79,6 +79,18 @@ public static class HospitalApi
     /// <summary>The most a request body may be. A patient record is not large.</summary>
     private const long MaxBody = 256 * 1024;
 
+    /// <summary>
+    /// Set to <c>poll</c> by a client for a request it made on its own.
+    /// </summary>
+    /// <remarks>
+    /// THE SAME HEADER THE CLOUD READS, spelled identically on purpose: the
+    /// console in a browser talks to both, and a branch that invented its own
+    /// name would have a timeout that worked in one place and not the other. See
+    /// <c>SessionToken.Background</c> for what it changes and the cloud's
+    /// <c>AuthenticateStage::ACTIVITY_HEADER</c> for the other half.
+    /// </remarks>
+    private const string ActivityHeader = "X-Hms-Activity";
+
     public static IRouteTable Build(ActionPipeline actions, IJsonCodec json)
     {
         ArgumentNullException.ThrowIfNull(actions);
@@ -136,7 +148,16 @@ public static class HospitalApi
                 static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
             name: "access.session_end");
 
-        routes.Get("/api/hms/sync/status", Dispatch(actions, json, "sync.status"), name: "sync.status");
+        // POLLED BY DECLARATION, both of them. The console asks for the sync chip
+        // and the queue counts on a timer and for no other reason, so neither may
+        // slide the idle window EVEN IF a client forgets the header — a forgotten
+        // header would otherwise re-break the timeout silently, which is how this
+        // was broken in the first place. Every other route slides unless its
+        // caller says not to.
+        routes.Get(
+            "/api/hms/sync/status",
+            Dispatch(actions, json, "sync.status", background: true),
+            name: "sync.status");
         routes.Post("/api/hms/sync/now", Dispatch(actions, json, "sync.now"), name: "sync.now");
 
         // THE REFUSED ROWS. Not part of the status payload beyond their count,
@@ -303,7 +324,8 @@ public static class HospitalApi
                 actions,
                 json,
                 "visit.queue",
-                static (body, _) => body with { Status = "" }),
+                static (body, _) => body with { Status = "" },
+                background: true),
             name: "visit.queues");
 
         // {queue:segment}, NOT {queue:alpha}. A status is `waiting_doctor`, and
@@ -487,10 +509,14 @@ public static class HospitalApi
     }
 
     /// <summary>A route whose action takes no payload. Guarded.</summary>
-    private static RouteHandler Dispatch(ActionPipeline actions, IJsonCodec json, string action) =>
+    private static RouteHandler Dispatch(
+        ActionPipeline actions,
+        IJsonCodec json,
+        string action,
+        bool background = false) =>
         async context =>
         {
-            var identity = await AuthenticateAsync(actions, context).ConfigureAwait(false);
+            var identity = await AuthenticateAsync(actions, context, background).ConfigureAwait(false);
 
             if (identity is null)
             {
@@ -518,12 +544,17 @@ public static class HospitalApi
     /// Resolve a session before dispatching, and refuse without one. False for
     /// the three auth routes only — see the class note.
     /// </param>
+    /// <param name="background">
+    /// A route that EXISTS to be polled, and so never slides the idle window
+    /// whatever the caller says.
+    /// </param>
     private static RouteHandler Dispatch<TRequest>(
         ActionPipeline actions,
         IJsonCodec json,
         string action,
         Func<TRequest, IHttpContext, TRequest> from,
-        bool guarded = true)
+        bool guarded = true,
+        bool background = false)
         where TRequest : class, new() =>
         async context =>
         {
@@ -531,7 +562,7 @@ public static class HospitalApi
 
             if (guarded)
             {
-                identity = await AuthenticateAsync(actions, context).ConfigureAwait(false);
+                identity = await AuthenticateAsync(actions, context, background).ConfigureAwait(false);
 
                 if (identity is null)
                 {
@@ -591,7 +622,10 @@ public static class HospitalApi
     /// real.
     /// </para>
     /// </remarks>
-    private static async Task<Identity?> AuthenticateAsync(ActionPipeline actions, IHttpContext context)
+    private static async Task<Identity?> AuthenticateAsync(
+        ActionPipeline actions,
+        IHttpContext context,
+        bool background)
     {
         if (BearerToken(context) is not { Length: > 0 } token)
         {
@@ -601,7 +635,7 @@ public static class HospitalApi
         var result = await actions
             .DispatchAsync(
                 "access.resolve",
-                new SessionToken { Token = token },
+                new SessionToken { Token = token, Background = background || IsPoll(context) },
                 identity: null,
                 context.RequestAborted)
             .ConfigureAwait(false);
@@ -641,7 +675,23 @@ public static class HospitalApi
     /// still works; the header is the normal path.
     /// </remarks>
     private static SessionToken FromBearer(SessionToken body, IHttpContext context) =>
-        body.Token.Length > 0 ? body : body with { Token = BearerToken(context) ?? "" };
+        (body.Token.Length > 0 ? body : body with { Token = BearerToken(context) ?? "" })
+        with
+        {
+            // `GET /auth/me` IS BOTH THINGS. It is what "Stay signed in" presses,
+            // which must slide the window — that is the whole point of the
+            // button — and it is also what a client polling for its permissions
+            // would call. The header is the only thing that can tell them apart,
+            // so it is read here as well as in the guard.
+            Background = body.Background || IsPoll(context),
+        };
+
+    /// <summary>Whether the client says it made this request on its own.</summary>
+    private static bool IsPoll(IHttpContext context) =>
+        string.Equals(
+            context.Request.Headers[ActivityHeader]?.Trim(),
+            "poll",
+            StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The bearer token on this request, if there is one.

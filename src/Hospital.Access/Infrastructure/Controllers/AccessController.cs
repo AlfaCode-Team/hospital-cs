@@ -63,7 +63,11 @@ public sealed class AccessController
     /// </remarks>
     public async Task<ActionResult> Resolve(SessionToken body, CancellationToken cancellationToken)
     {
-        var user = await _access.ResolveAsync(body.Token, cancellationToken).ConfigureAwait(false);
+        // THE CLIENT SAYS WHETHER A PERSON ASKED. Everything else about the
+        // answer is the same; all this decides is whether the idle window moves.
+        var user = await _access
+            .ResolveAsync(body.Token, slide: !body.Background, cancellationToken)
+            .ConfigureAwait(false);
 
         return user is null
             ? ActionResult.Unauthenticated(

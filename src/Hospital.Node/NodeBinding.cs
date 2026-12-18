@@ -115,6 +115,135 @@ public sealed record NodeBinding
     }
 
     /// <summary>
+    /// The configured port, or one the operating system picks when it is taken.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// WHY NOT SIMPLY FAIL. A clinic PC is a shared machine. Something else on it
+    /// listening on 8787 used to stop this node starting at all, with
+    /// "Address already in use" and a stack trace — and because the Windows
+    /// installer waits for the service to come up, that one busy port tore down the
+    /// whole installation. A node that moves to another port and says so is useful;
+    /// a node that refuses to exist is not.
+    /// </para>
+    /// <para>
+    /// PORT 0 ASKS THE OPERATING SYSTEM, which is the only way to get a port that
+    /// is genuinely free. Scanning upward from the configured number looks tidier
+    /// and is worse: every candidate has to be probed, the probe is the same race
+    /// as this one, and on a machine where 8787 is taken because another copy of
+    /// this node is already running, 8788 is usually taken by the same thing.
+    /// </para>
+    /// <para>
+    /// THERE IS A RACE AND IT IS THE SMALL ONE. The probe socket is closed before
+    /// the real server binds, so another process could take the port in between.
+    /// That window is microseconds and the failure is the same "address in use"
+    /// this replaces; the alternative — handing the live socket to the transport —
+    /// would mean the transport taking an already-bound socket, which it has no
+    /// API for.
+    /// </para>
+    /// <para>
+    /// THE CHOSEN PORT IS NOT WRITTEN ANYWHERE. It is in the startup banner, the
+    /// log line below, and <c>Hospital.Node.exe status</c> — but a Start Menu
+    /// shortcut created by the installer still points at the configured port, so a
+    /// node that has moved is reached by reading the banner. Pinning the moved port
+    /// into a file would make the next start inherit a port nobody chose.
+    /// </para>
+    /// </remarks>
+    /// <summary>
+    /// This binding, or the same one on a free port when its own is taken.
+    /// </summary>
+    /// <remarks>
+    /// SEPARATE FROM <see cref="Resolve"/> ON PURPOSE. Resolve answers "is this
+    /// configuration coherent", which is a question about the settings and must
+    /// give the same answer on every machine — a test asserting the default port is
+    /// 8787 is a test of the configuration, and it broke the moment probing moved
+    /// in there, because the answer then depended on what else happened to be
+    /// listening. This answers "can it be served right now", which is a question
+    /// about this machine at this moment. It is applied on the <c>run</c> path only:
+    /// <c>install</c>, <c>status</c> and <c>check</c> must not move anything.
+    /// </remarks>
+    public NodeBinding OnAFreePort(ILoggerPort? logger = null)
+    {
+        var port = UsablePort(EndPoint.Address, EndPoint.Port, logger);
+
+        return port == EndPoint.Port
+            ? this
+            : this with { EndPoint = new IPEndPoint(EndPoint.Address, port) };
+    }
+
+    private static int UsablePort(IPAddress address, int wanted, ILoggerPort? logger)
+    {
+        if (CanBind(address, wanted))
+        {
+            return wanted;
+        }
+
+        if (!CanBind(address, 0, out var chosen) || chosen <= 0)
+        {
+            // EVERY PORT REFUSED, which is not a port problem — no permission to
+            // bind at all, or no usable stack. Returning the configured port hands
+            // the real error to the transport, whose message names the address.
+            logger?.Log(
+                LogLevel.Warning,
+                "hospital.port_probe_failed",
+                new Dictionary<string, object?>(1) { ["port"] = wanted });
+
+            return wanted;
+        }
+
+        logger?.Log(
+            LogLevel.Warning,
+            "hospital.port_moved",
+            new Dictionary<string, object?>(3)
+            {
+                ["configured"] = wanted,
+                ["using"] = chosen,
+                ["reason"] = "HMS_HTTP_PORT is already in use on this machine.",
+            });
+
+        return chosen;
+    }
+
+    /// <summary>Can this address and port be bound right now?</summary>
+    private static bool CanBind(IPAddress address, int port) => CanBind(address, port, out _);
+
+    /// <summary>
+    /// Can this address and port be bound, and what port was actually taken?
+    /// </summary>
+    /// <remarks>
+    /// <c>ExclusiveAddressUse</c> IS SET SO THE ANSWER IS NOT A LIE. Without it
+    /// Windows lets two sockets share a port in cases where the second one then
+    /// receives nothing, so the probe would report a free port and the node would
+    /// start deaf. It is the default on Unix and explicit here for both.
+    /// </remarks>
+    private static bool CanBind(IPAddress address, int port, out int bound)
+    {
+        bound = 0;
+
+        try
+        {
+            using var probe = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+            {
+                ExclusiveAddressUse = true,
+            };
+
+            probe.Bind(new IPEndPoint(address, port));
+
+            bound = probe.LocalEndPoint is IPEndPoint local ? local.Port : port;
+
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Work out the binding, or say what is wrong with it.
     /// </summary>
     /// <remarks>

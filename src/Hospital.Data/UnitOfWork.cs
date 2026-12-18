@@ -86,6 +86,12 @@ public sealed class UnitOfWork
 
             await _db.CommitAsync(cancellationToken).ConfigureAwait(false);
 
+            // AFTER THE COMMIT, NEVER BEFORE IT. An act that rolled back changed
+            // nothing, and marking the ledger earlier would have the node write a
+            // "something happened here" audit line for a transaction that did not
+            // happen. See WriteLedger for what reads this.
+            WriteLedger.NoteWrite();
+
             return result;
         }
         catch

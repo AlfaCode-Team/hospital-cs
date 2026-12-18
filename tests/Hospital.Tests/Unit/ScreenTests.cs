@@ -12,13 +12,13 @@ using Hospital.Screens.Domain;
 namespace Hospital.Tests.Unit;
 
 /// <summary>
-/// The console's eighty-eight screens, and the two hundred and forty-nine
-/// actions behind them.
+/// The console's one hundred screens, and the two hundred and fifty actions
+/// behind them.
 /// </summary>
 /// <remarks>
 /// <para>
 /// THE FIRST TEST HERE IS THE ONE THAT MATTERS. It runs every list screen's
-/// query against a real database with the real schema. Seventy-six queries
+/// query against a real database with the real schema. Eighty-eight queries
 /// assembled from a JSON file cannot be reviewed by reading them; the only
 /// honest check is to execute each one and see that SQLite accepts it. A column
 /// renamed by a cloud migration, a join to a table that is not here, an
@@ -70,7 +70,7 @@ public static class ScreenTests
                 .Where(s => string.Equals(s.Kind, "list", StringComparison.Ordinal))
                 .ToList();
 
-            Assert.True(lists.Count >= 70, $"expected the console's list screens; found {lists.Count}.");
+            Assert.True(lists.Count >= 85, $"expected the console's list screens; found {lists.Count}.");
 
             var broken = new List<string>();
 
@@ -253,14 +253,15 @@ public static class ScreenTests
             // actions; it must not move DOWN without somebody noticing, because
             // that means writes this node used to do it no longer offers.
             //
-            // 192 of 249 on 15 December 2026. The fifty-seven it refuses are not
-            // a backlog, they are four honest answers: sixteen enter line items
+            // 192 of 250 on 16 December 2026. The fifty-eight it refuses are not
+            // a backlog, they are five honest answers: sixteen enter line items
             // as a grid and would need several rows to agree with each other,
             // five import a CSV, three write a credential this node must never
-            // hold, and the rest need a column no form supplies and nothing here
-            // can derive — a gestation in weeks, an ICD-10 chapter, a payer
-            // behind a membership. Each is refused BY NAME with that reason, so
-            // the console greys the button and says it.
+            // hold, one folds a patient's whole history onto another record,
+            // and the rest need a column no form supplies and nothing here can
+            // derive — a gestation in weeks, an ICD-10 chapter, a payer behind
+            // a membership. Each is refused BY NAME with that reason, so the
+            // console greys the button and says it.
             Assert.True(
                 planner.Plans.Count >= 190,
                 $"only {planner.Plans.Count} of {total} actions could be planned; "
@@ -348,8 +349,8 @@ public static class ScreenTests
             // THE SAME SWEEP THE LIST SCREENS GET, for the same reason: a panel
             // query that does not compile is an empty panel for ever, and an
             // empty panel reads as "this patient has none" rather than as a
-            // fault. Fifteen statements, each run once against a real database.
-            Assert.True(declaration.Panels.Count >= 15, "panels stopped being declared.");
+            // fault. Sixteen statements, each run once against a real database.
+            Assert.True(declaration.Panels.Count >= 16, "panels stopped being declared.");
 
             foreach (var (key, panel) in declaration.Panels)
             {
@@ -377,21 +378,34 @@ public static class ScreenTests
 
             var declaration = DeclarationLoader.Current;
 
-            // A BILL, A CLAIM FORM AND A LAB SHEET are documents the cloud makes
-            // out of several tables. They must not come back as a silently empty
-            // panel: "no allergies recorded" and "this node cannot show you the
-            // allergies" are different sentences and only one of them is true.
-            foreach (var slug in new[] { "bills", "claims", "lab" })
+            // A BILL, A CLAIM FORM, A LAB SHEET AND WHAT IS LEFT ON A PACKAGE are
+            // worked out in the cloud across several tables. They must not come
+            // back as a silently empty panel: "no allergies recorded" and "this
+            // node cannot show you the allergies" are different sentences and
+            // only one of them is true.
+            //
+            // NAMED PANEL BY PANEL, NOT BY RECORD. A patient's package shows
+            // what was USED here — that is a table on this branch — beside a
+            // balance that is not, so the two sit in one record and only one of
+            // them is assembled upstream.
+            foreach (var (slug, panelId) in new[]
+                     {
+                         ("bills", "invoice"),
+                         ("claims", "form"),
+                         ("lab", "sheet"),
+                         ("packages-held", "remaining"),
+                     })
             {
                 if (!declaration.Details.TryGetValue(slug, out var detail)) { continue; }
 
-                foreach (var panel in detail.Panels)
-                {
-                    Assert.True(
-                        !declaration.Panels.ContainsKey(slug + "." + panel.Id),
-                        $"'{slug}.{panel.Id}' now has a query — if that is right, this test should name "
-                            + "whichever panels are still assembled in the cloud instead.");
-                }
+                Assert.True(
+                    detail.Panels.Any(p => string.Equals(p.Id, panelId, StringComparison.Ordinal)),
+                    $"'{slug}' no longer declares a '{panelId}' panel — this test is naming one that is gone.");
+
+                Assert.True(
+                    !declaration.Panels.ContainsKey(slug + "." + panelId),
+                    $"'{slug}.{panelId}' now has a query — if that is right, this test should name "
+                        + "whichever panels are still assembled in the cloud instead.");
             }
 
             await Task.CompletedTask;
@@ -677,7 +691,7 @@ public static class ScreenTests
             // the test. The counts are here so that a declaration which quietly
             // lost half its screens is a failure rather than a smaller console.
             Assert.True(
-                declaration.Screens.Count >= 85,
+                declaration.Screens.Count >= 98,
                 $"the console declares only {declaration.Screens.Count} screens.");
 
             Assert.True(
@@ -685,7 +699,7 @@ public static class ScreenTests
                 $"the console declares only {declaration.Sections.Count} sections.");
 
             Assert.True(
-                declaration.Details.Count >= 45,
+                declaration.Details.Count >= 50,
                 $"only {declaration.Details.Count} kinds of record open.");
         });
 

@@ -15,7 +15,7 @@ namespace Hospital.Screens.Application;
 /// THE CLOUD DECLARES THE FORM, NOT THE WRITE. Its console says that
 /// <c>blood.unit-discard</c> is a POST to <c>/blood/units/{id}/discard</c> with
 /// a reason; which columns that sets lives in a PHP service. Hand-copying two
-/// hundred and forty-nine of those into C# would be two hundred and forty-nine
+/// hundred and fifty of those into C# would be two hundred and fifty
 /// chances to set the wrong column on a clinical record.
 /// </para>
 /// <para>
@@ -154,6 +154,27 @@ public sealed class ActionPlanner
             ["stock.adjust"] = (
                 "hms_stock_movements",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["movement_type"] = "adjustment" }),
+
+            // ── A BRANCH MAY NOT GATE A VISIT IT CANNOT CHARGE FOR ──────────
+            //
+            // The cloud's open-a-visit form carries "Fee must be paid before the
+            // doctor sees the patient", and it DEFAULTS TO TICKED, because in the
+            // cloud ticking it raises the consultation's price on the visit's
+            // bill in the same act. Nothing on this node can raise a bill —
+            // visit.charge, pos.sell and cart.hold are all refused and there is
+            // no bill.create — so a branch honouring that tick would produce a
+            // patient refused the doctor and a cashier with no bill to take the
+            // money against. Every other field on that form is written as sent;
+            // this one is written as zero whatever arrives, so the declarative
+            // path cannot create a gate this node could not open.
+            //
+            // THE GATE ITSELF IS NOT WEAKENED BY THIS. A visit gated in the cloud
+            // arrives carrying fee_required with its bill, and both doors into a
+            // consultation refuse it until the money is in — see
+            // ConsultationFee and ScreenService.GateAsync.
+            ["visit.open"] = (
+                "hms_visits",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["fee_required"] = "0" }),
         };
 
     /// <summary>
@@ -172,6 +193,15 @@ public sealed class ActionPlanner
         ["user.password"] = "passwords are set in the cloud; a branch node never stores one.",
         ["branch.sync-key"] = "the sync key is the cloud's to issue. A node that could mint one could impersonate a branch.",
         ["momo.provider-token"] = "the callback token is a shared secret and is issued in the cloud.",
+
+        // A MERGE IS NOT A WRITE TO ONE ROW. Folding one patient into another
+        // moves every record hanging off the duplicate — visits, bills, results,
+        // admissions — onto the record being kept, in one transaction, and then
+        // closes the duplicate. This engine writes one row, so planning it would
+        // close a patient and leave their history pointing nowhere. The cloud
+        // does it; the branch finds the pair and says who to merge.
+        ["patient.merge"] = "a merge moves every record of one patient onto another, across dozens of tables "
+            + "and in one transaction. This node writes one row at a time, so the merge is done in the cloud.",
     };
 
     private readonly Dictionary<string, WritePlan> _plans = new(StringComparer.Ordinal);

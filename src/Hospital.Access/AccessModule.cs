@@ -64,7 +64,29 @@ public sealed class AccessModule : ModuleBase
             resolver.Make<IClockPort>(),
             resolver.Make<IPermits>(),
             Settings(resolver.Make<ConfigRepository>()),
-            Optional<ILoggerPort>(resolver)));
+            Optional<ILoggerPort>(resolver),
+            cloudFactory: null,
+
+            // CONSTRUCTED, NOT RESOLVED, for the reason ScreensModule.Register
+            // spells out: the kernel keeps one owner per type and Clinical already
+            // binds UnitOfWork and AuditTrail with BindInternal, so a second
+            // BindInternal here is refused and the node will not start. Both are
+            // stateless over the one app-lifetime IDatabasePort, so a second
+            // instance writes through the same connection with the same counters.
+            audit: Audit(resolver)));
+    }
+
+    /// <summary>
+    /// This module's own audit trail, over the node's one database connection.
+    /// </summary>
+    private static AuditTrail Audit(IResolver resolver)
+    {
+        var db = resolver.Make<IDatabasePort>();
+
+        return new AuditTrail(
+            db,
+            new UnitOfWork(db, resolver.Make<IClockPort>(), resolver.Make<ConfigRepository>().Get("HMS_BRANCH_ID")),
+            Optional<ILoggerPort>(resolver));
     }
 
     /// <summary>

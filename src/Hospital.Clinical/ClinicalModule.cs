@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using AlfacodeTeam.ServicePlatform.Config;
 using AlfacodeTeam.ServicePlatform.Container;
 using AlfacodeTeam.ServicePlatform.Contracts;
+using AlfacodeTeam.ServicePlatform.Pipelines.Actions;
 using AlfacodeTeam.ServicePlatform.Ports;
 using Hospital.Clinical.Api.Contracts;
 using Hospital.Clinical.Application;
@@ -127,5 +128,31 @@ public sealed class ClinicalModule : ModuleBase
             r.Make<AuditTrail>(),
             r.Make<IPermits>(),
             r.Make<ConfigRepository>().Get("HMS_BRANCH_ID")));
+    }
+
+    /// <summary>
+    /// Register the stage that makes a silent write impossible.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// REGISTERED HERE BECAUSE THIS MODULE OWNS THE BOOKKEEPING. <see cref="UnitOfWork"/>
+    /// and <see cref="AuditTrail"/> are bound by this module and borrowed by the
+    /// others, so the module that owns writing is the one that should own the
+    /// guarantee about writing. The hook itself is pipeline-wide: <c>Boot</c> runs
+    /// once for every registered module at materialize, so the stage covers actions
+    /// handled by Access, Screens and Sync too, not only this module's.
+    /// </para>
+    /// <para>
+    /// PRIORITY 90 PUTS IT WITH OBSERVABILITY, outside anything a feature adds to the
+    /// same slot later. The ledger must wrap the handler to see what the handler
+    /// wrote, so this stage wants to be the outermost one in its slot rather than
+    /// sharing the middle of it.
+    /// </para>
+    /// </remarks>
+    public override void Boot(IKernelBootContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        context.Actions.Hook(ActionHookSlot.AfterExecute, typeof(AuditFallbackStage), priority: 90);
     }
 }

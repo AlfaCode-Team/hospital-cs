@@ -397,8 +397,8 @@
    * consistent reaction get one: a dead session, a field-level refusal, and a
    * node that cannot be reached at all.
    */
-  function api(method, path, body) {
-    return request(API, method, path, body);
+  function api(method, path, body, background) {
+    return request(API, method, path, body, background);
   }
 
   /** This computer's own endpoints — printers, and nothing that synchronises. */
@@ -406,10 +406,24 @@
     return request(NODE_API, method, path, body);
   }
 
-  function request(base, method, path, body) {
+  /*
+   * A CALL THIS CONSOLE MADE ON ITS OWN SAYS SO.
+   *
+   * The fifteen-minute sign-out is measured on the server from the last sign of
+   * a PERSON, and every authenticated request used to count — so a tab polling
+   * its queue tiles every twenty seconds held the session open all night, and
+   * the timeout only ever fired on a closed browser. `background` sends
+   * X-Hms-Activity: poll, which is the same header the cloud reads, and the
+   * server then answers the request without moving the window.
+   *
+   * It must be set by hand rather than inferred, because the same endpoint is a
+   * poll on a timer and a real question when somebody presses refresh.
+   */
+  function request(base, method, path, body, background) {
     var headers = {};
     if (state.token) { headers.Authorization = 'Bearer ' + state.token; }
     if (body !== undefined) { headers['Content-Type'] = 'application/json'; }
+    if (background) { headers['X-Hms-Activity'] = 'poll'; }
 
     var options = { method: method, headers: headers, cache: 'no-store' };
     if (body !== undefined) { options.body = JSON.stringify(body); }
@@ -1590,8 +1604,8 @@
 
   /* ── Queues ───────────────────────────────────────────────────────────── */
 
-  function refreshQueues() {
-    return api('GET', '/visits/queues').then(function (counts) {
+  function refreshQueues(background) {
+    return api('GET', '/visits/queues', undefined, background).then(function (counts) {
       state.counts = counts || {};
       renderTiles();
       if (state.queue) { return renderQueue(state.queue); }
@@ -2100,9 +2114,10 @@
     stopPolling();
     state.poll = setInterval(function () {
       if (document.hidden || !state.token) { return; }
-      if (state.view === 'queues') { refreshQueues(); refreshChip(); }
-      else if (state.view === 'node') { refreshNode(); }
-      else { refreshChip(); }
+      /* EVERY CALL ON THIS TIMER IS BACKGROUND. Nobody asked for any of them. */
+      if (state.view === 'queues') { refreshQueues(true); refreshChip(true); }
+      else if (state.view === 'node') { refreshNode(true); }
+      else { refreshChip(true); }
     }, 20000);
   }
 
@@ -3662,8 +3677,8 @@
 
   /* ── This node ────────────────────────────────────────────────────────── */
 
-  function refreshNode() {
-    return api('GET', '/sync/status').then(function (status) {
+  function refreshNode(background) {
+    return api('GET', '/sync/status', undefined, background).then(function (status) {
       renderChip(status);
       renderNodePanel(status);
     }).catch(function (error) {
@@ -3672,8 +3687,8 @@
     });
   }
 
-  function refreshChip() {
-    return api('GET', '/sync/status')
+  function refreshChip(background) {
+    return api('GET', '/sync/status', undefined, background)
       .then(renderChip)
       .catch(function () { renderChip(null); });
   }
@@ -4156,11 +4171,20 @@
       openVisit();
     });
 
-    /* A queue the user comes back to should be current, not twenty seconds old. */
+    /*
+     * A queue the user comes back to should be current, not twenty seconds old.
+     *
+     * STILL BACKGROUND, THOUGH. Bringing a window to the front is not a sign
+     * that somebody is working — the local idle clock does not count it either
+     * (see noteActivity, which listens for a press and not for a tab) — and if
+     * this slid the server's window while the client kept counting down, the two
+     * would disagree and the warning dialog would appear over a session that was
+     * no longer close to ending.
+     */
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && state.token) {
-        if (state.view === 'queues') { refreshQueues(); }
-        refreshChip();
+        if (state.view === 'queues') { refreshQueues(true); }
+        refreshChip(true);
       }
     });
   }

@@ -59,6 +59,7 @@ project can currently make.
 | A clinic PC, Windows 64-bit | `HospitalNode-*-x64.msi` | The service installed, configured and started |
 | Windows, no installer wanted | `hospital-node-*-win-x64.zip` | The files; register it yourself with `Hospital.Node.exe install` |
 | Windows on ARM | `hospital-node-*-win-arm64.zip` | As above. There is no arm64 MSI — see [installer/windows](installer/windows/README.md) |
+| Just the program | `Hospital.Node-*-win-x64.exe` | The node itself, **not an installer**. Double-clicked with no settings it writes a `.env` beside itself and tells you what to put in it |
 | Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` | `/opt`, a systemd unit, a service account, a conffile at `/etc/hkm-hospital-node/.env` |
 | Any other Linux | `hospital-node-*-linux-*.tar.gz` | The files and [a unit to copy](packaging/linux/hkm-hospital-node.service) |
 | macOS | `hkm-hospital-node-*-osx-arm64.pkg` | `/usr/local`, plus `hospital-node` on the PATH |
@@ -74,8 +75,16 @@ It asks for the branch id, the branch code, the cloud address, the sync key and
 the console port; writes them to `.env` next to the binary and locks that file
 to SYSTEM and the local administrators; puts the database and the logs under
 `C:\ProgramData\HKM Hospital\` rather than in LocalSystem's profile; registers
-the service by having the executable register **itself**; and starts it. A
-failure at any step rolls the whole install back.
+the service by having the executable register **itself**; and starts it.
+
+A failure while writing the settings or registering the service rolls the whole
+install back, because neither can be retried by hand. A failure to **start** no
+longer does: the files, the registration and the settings are all correct by
+then, and the reasons a node will not come up yet — a port already taken, a data
+root the service account cannot write, a branch id the cloud has not been told
+about — are all fixable in a minute by somebody who still has an installed node
+to fix. So a node that will not start is an installed node that is stopped, and
+`Hospital.Node.exe status` says why.
 
 For a roll-out across branches it takes every setting on the command line:
 
@@ -226,7 +235,7 @@ produce.
 | `HMS_SYNC_BATCH` | `500` | Rows per exchange, approximately — a revision is indivisible. |
 | `HMS_SYNC_INTERVAL_SECONDS` | `300` | `0` turns the timer off. |
 | `HMS_SYNC_ALLOW_INSECURE` | `false` | Permit a plain-`http` peer. **Only honoured for loopback**, so switching it on in production cannot help anybody. |
-| `HMS_IDLE_TIMEOUT_MINUTES` | `15` | SRS 3.4. The window **slides** while someone is working, so nobody is logged out mid-sale. |
+| `HMS_IDLE_TIMEOUT_MINUTES` | `15` | SRS 3.4. The window **slides** while someone is working, so nobody is logged out mid-sale — but not for a request the client declares as a poll. |
 | `HMS_FIRST_SYNC_ROUNDS` | `500` | How many exchanges a *first* sign-in waits through to fill an empty node. The timer picks up any remainder. |
 | `HMS_LOG_DIR` | beside the database | Absolute. A Windows service's working directory is `C:\Windows\System32`. |
 
@@ -377,6 +386,17 @@ not a set of live logins. The idle window slides while somebody is working, and
 is rewritten at most once a minute, because a console polling queues makes
 several authenticated calls per screen and touching the row on each one would
 turn every read in the hospital into a write.
+
+**A request the software made on its own does not slide it.** A client declares
+one with the header `X-Hms-Activity: poll` — the same header the cloud reads —
+and the two routes that exist only to be polled, `GET /sync/status` and
+`GET /visits/queues`, never slide the window whatever the caller says. Without
+this the console's own twenty-second refresh held every session open
+indefinitely, so the fifteen-minute sign-out only ever fired on a closed
+browser. **Any new polling client or background job must send the header**, or
+it re-breaks the timeout silently; the absence of it means *interactive*, so the
+failure mode of forgetting is a session that lives too long rather than one that
+ends under somebody's hands.
 
 Three consequences worth stating:
 
