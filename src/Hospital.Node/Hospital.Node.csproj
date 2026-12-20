@@ -58,6 +58,15 @@
     <EmbeddedResource Include="Ui/index.html" LogicalName="ui/index.html" />
     <EmbeddedResource Include="Ui/console.css" LogicalName="ui/console.css" />
     <EmbeddedResource Include="Ui/console.js" LogicalName="ui/console.js" />
+
+    <!--
+      AND THE FIRST-OPEN SETUP SCREEN, for the same reason twice over: a node
+      that cannot start is exactly the node whose files are most likely to be
+      half deployed, and the setup screen is the one surface that has to work
+      on a machine where nothing else does. It shares console.css above.
+    -->
+    <EmbeddedResource Include="Ui/setup.html" LogicalName="ui/setup.html" />
+    <EmbeddedResource Include="Ui/setup.js" LogicalName="ui/setup.js" />
   </ItemGroup>
 
   <!--

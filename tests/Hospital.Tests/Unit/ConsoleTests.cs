@@ -12,6 +12,7 @@ using Hkm.Plugin.HttpRouting;
 using Hkm.Plugin.Json;
 using Hospital.Clinical.Infrastructure.Persistence;
 using Hospital.Node;
+using Hospital.Node.Setup;
 
 namespace Hospital.Tests.Unit;
 
@@ -741,6 +742,121 @@ public static class ConsoleTests
                         + "nothing from the internet — the node exists for the days there is none.");
                 }
             }
+        });
+
+        /*
+         * ── THE FIRST-OPEN SETUP SCREEN ───────────────────────────────────
+         *
+         * EVERY BOX ON IT IS WIRED THROUGH AN ID, and an id is the one kind of
+         * reference nothing checks: a renamed input makes $('port') return null,
+         * and the failure is a save that silently leaves one setting out — a
+         * node bound to a port nobody chose, which looks exactly like a node
+         * that was configured correctly. There is no compiler on this seam, so
+         * there is a test on it.
+         */
+        tests.Add("console", "every box the setup screen reads exists in its markup", async () =>
+        {
+            await Task.CompletedTask;
+
+            var html = Read("ui/setup.html");
+            var js = Code(Read("ui/setup.js"));
+
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Match match in Regex.Matches(html, @"id=""([a-z0-9-]+)"""))
+            {
+                ids.Add(match.Groups[1].Value);
+            }
+
+            var read = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Match match in Regex.Matches(js, @"\$\('([a-z0-9-]+)'\)"))
+            {
+                read.Add(match.Groups[1].Value);
+            }
+
+            Assert.True(read.Count >= 20, $"Only {read.Count} element(s) were parsed; the scanner has drifted.");
+
+            foreach (var id in read)
+            {
+                Assert.True(
+                    ids.Contains(id),
+                    $"setup.js reads [{id}] and setup.html has no element with that id. "
+                    + "A box was renamed on one side only, and the setting it carries is silently dropped.");
+            }
+
+            // AND THE OTHER DIRECTION, for the fields: a box drawn and never
+            // read is a question the person answers and the node never hears.
+            foreach (Match match in Regex.Matches(js, @"\['([a-z0-9-]+)', '(HMS_[A-Z_]+)'\]"))
+            {
+                Assert.True(
+                    ids.Contains(match.Groups[1].Value),
+                    $"The field table maps [{match.Groups[1].Value}] to {match.Groups[2].Value}, "
+                    + "and no such box exists.");
+            }
+        });
+
+        tests.Add("console", "every URL the setup screen calls is a setup route", async () =>
+        {
+            await Task.CompletedTask;
+
+            var table = SetupApi.Build(new SetupService(
+                Path.Combine(Path.GetTempPath(), "hms-setup-routes.env"),
+                problems: () => []));
+
+            var js = Code(Read("ui/setup.js"));
+
+            var calls = new List<(string Method, string Path)>();
+
+            foreach (Match match in Regex.Matches(js, @"send\('(GET|POST)', '(/[^']+)'"))
+            {
+                calls.Add((match.Groups[1].Value, match.Groups[2].Value));
+            }
+
+            Assert.True(calls.Count >= 4, $"Only {calls.Count} call(s) were parsed; the scanner has drifted.");
+
+            foreach (var (method, path) in calls)
+            {
+                Assert.True(
+                    table.Match(method, path).Found,
+                    $"The setup screen calls [{method} {path}] and no route matches it.");
+            }
+
+            // AND THE CLINICAL API IS NOT THERE AT ALL. Setup runs with no
+            // database open, so a route that reached one would be answering from
+            // a branch nobody has chosen yet.
+            foreach (var path in new[] { "/api/hms/screens/patients", "/api/hms/auth/login", "/api/node/printers" })
+            {
+                Assert.False(
+                    table.Match("GET", path).Found || table.Match("POST", path).Found,
+                    $"The setup surface serves [{path}]. It must serve the form and nothing else.");
+            }
+        });
+
+        /*
+         * NOTHING IS REMEMBERED IN THE BROWSER, and this is the one screen where
+         * that is a rule rather than a preference: the two things it handles —
+         * a branch's sync key and an administrator's password — are the two
+         * credentials this node is least entitled to keep. The console stores a
+         * token and a colour; setup stores nothing.
+         */
+        tests.Add("console", "the setup screen keeps no secret in the browser", async () =>
+        {
+            await Task.CompletedTask;
+
+            var js = Code(Read("ui/setup.js"));
+
+            foreach (var store in new[] { "localStorage", "sessionStorage", "document.cookie", "indexedDB" })
+            {
+                Assert.False(
+                    js.Contains(store, StringComparison.Ordinal),
+                    $"setup.js uses {store}. This screen handles a branch key and an "
+                    + "administrator's password; neither may outlive the request it was typed for.");
+            }
+
+            // THE PASSWORD IS DROPPED ONCE IT HAS BOUGHT THE LIST, in the script
+            // itself, so a screen somebody walked away from is not holding one.
+            Assert.Contains(js, "$('password').value = ''");
         });
 
         tests.Add("console", "the content policy forbids inline script and style", async () =>

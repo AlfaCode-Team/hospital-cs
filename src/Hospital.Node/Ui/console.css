@@ -651,6 +651,66 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   color: var(--ink-faint);
 }
 
+/*
+ * ── THE FIRST-OPEN SETUP SCREEN ───────────────────────────────────────────
+ *
+ * THE SIGN-IN CARD, WIDER, AND NOTHING ELSE NEW. Setup is the same shape as
+ * signing in — one centred card on an empty window — but it asks eleven
+ * questions instead of two, and 380px forces every pair of related boxes onto
+ * its own row. 560 is the width at which "port" and "who may reach it" sit
+ * side by side on a laptop and still stack on a phone, which is what .grid-2
+ * already does below 340px.
+ *
+ * IT IS SCROLLED, NOT CENTRED. justify-content: center on a card taller than
+ * the window puts its top ABOVE the viewport, where no scrollbar can reach it
+ * — so the first thing a hospital would see is the middle of the form with the
+ * title cut off. This is the one screen in the console tall enough for that to
+ * happen.
+ */
+.setup { justify-content: flex-start; padding: 20px 0 32px; }
+
+.setup-card { max-width: 560px; }
+
+/*
+ * A NUMBERED STEP, NOT A HEADING. Someone standing at a newly installed machine
+ * is working down a list, and the number is how they keep their place when they
+ * look away to copy a key off another screen. Flat, ruled above, in the title
+ * bar's own weight — no banner, no colour.
+ */
+.setup-step {
+  margin: 22px 0 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.setup-step:first-of-type { border-top: 0; padding-top: 0; }
+
+/*
+ * A BUTTON IN THE MIDDLE OF A FORM NEEDS AIR UNDER IT. .actions is used inside
+ * a row of record buttons elsewhere, where the next thing is a border; here the
+ * next thing is another label, and without this "Fetch the branches" sits on
+ * top of "Branch identifier" as though it belonged to it.
+ */
+.setup-card .actions { margin: 0 0 14px; }
+
+.setup-card textarea {
+  width: 100%;
+  font-family: Consolas, "Courier New", ui-monospace, Menlo, monospace;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+/* A file picker is a browser's own control; it only needs to stop overflowing. */
+.setup-card input[type="file"] { max-width: 100%; font-size: 0.88rem; }
+
+.setup-card code {
+  font-family: Consolas, "Courier New", ui-monospace, Menlo, monospace;
+  font-size: 0.85em;
+}
+
 /* ── Title bar and tabs ────────────────────────────────────────────────── */
 
 .topbar {

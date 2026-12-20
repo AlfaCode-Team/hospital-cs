@@ -29,6 +29,7 @@ ConsoleTests.Register(registry);
 ScreenTests.Register(registry);
 WiringTests.Register(registry);
 EnvFileTests.Register(registry);
+SetupTests.Register(registry);
 AuditTests.Register(registry);
 ConsultationFeeTests.Register(registry);
 ListQueryTests.Register(registry);

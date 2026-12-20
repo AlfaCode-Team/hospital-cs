@@ -18,6 +18,83 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **A setup screen on first open, instead of a refusal to start.** A node that
+  has never been told which branch it is now serves a form at the address it
+  would have served the console on — `http://127.0.0.1:8787` — where the cloud's
+  address, this branch's sync key, the branch itself, the database location, the
+  port and the idle timeout are all filled in and saved to the settings file.
+  `Hospital.Node setup` opens the same screen later, for a hospital that moved
+  its cloud or re-keyed a branch. The branch identifier is **fetched**, not
+  typed: sign in as an administrator and the screen lists the real branches,
+  because that identifier goes on every row this node will ever write and a
+  transposed character produces a node that works perfectly and files its work
+  under a branch that does not exist. A prepared `.env` can be loaded or pasted
+  instead, and the typed boxes win over it. Nothing a service does changes —
+  under the Windows service manager and launchd a misconfigured node still
+  refuses to start with the same exit code, because there is nobody there to
+  fill in a form and a process that stayed up serving one would report itself as
+  running while the branch did not exist.
+
+  The surface is its own route table with **no kernel, no modules and no
+  database**: opening the branch database here would create one stamped with a
+  branch id nobody has chosen yet. It binds loopback whatever `HMS_HTTP_BIND`
+  says, because it accepts a branch key and an administrator's password and is
+  unauthenticated by necessity — it is where the first credential comes from.
+  Secrets travel inwards only: the screen is told a sync key *is* set and never
+  what it is, so a screenshot in a support ticket cannot leak one. The password
+  buys one request and is dropped.
+
+- **The four documents a branch actually prints.** A receipt, an invoice, a
+  prescription and a shift summary, on this node, through its own printer —
+  which is the whole reason this program exists, since the cloud is in another
+  country from the paper. The receipt is keyed on the **payment**, not the bill:
+  a part-paid bill has several receipts and each has its own copy count, so
+  keying on the bill would stamp the second payment's receipt DUPLICATE. The
+  shift summary is a reprint rather than a reconciliation — the branch has no
+  till lifecycle, so every figure on it comes from the synced shift row.
+
+- **A Print button where the thing to print is.** On a bill, a receipt, a
+  prescription and a shift, in the list and on the record, and never on a voided
+  row.
+
+- **The unread alert count, and a short tone when it rises.** The badge is the
+  alerts screen's **own query**, not a second endpoint, so the number beside
+  Alerts and the list behind it cannot disagree — which is the exact fault the
+  cloud measured. It clears when the screen is opened, and the tone is two sine
+  tones synthesised in the browser, so it needs no file and no internet.
+
+- **A hospital colour, separate from this machine's brightness.** The cloud's
+  `appearance.theme` — slate, maroon, blue or green — paints the sidebar and the
+  accents through `data-scheme`, while light/dark stays on `data-theme` where
+  whoever is at the machine chose it. A night nurse may darken a maroon console
+  without turning it grey.
+
+
+- **Whether a lab test has been paid for, said in one word on the row.** The
+  cloud grew a deposit policy — `billing.deposit_release_percent` — so work is
+  released on a part payment or on an administrator's approval and no longer
+  only on a zero balance, and the lab queue says which of the five it is:
+  `unknown` (no live bill), `paid`, `approved`, `deposit` or `unpaid`. The
+  default is 100 per cent, which is exactly the old rule, so a hospital that
+  never sets the policy sees no change. The deposit rounds **up** — half of 999
+  is 500 — and `unknown` is deliberately not `unpaid`: a test nobody has been
+  charged for must not be held up, and one nobody will be charged for must not
+  be worked on by mistake either.
+- **The doctor on the patients grid.** The latest visit that *had* a doctor, not
+  the latest visit — a patient seen on Monday and sent to the laboratory on
+  Tuesday with nobody assigned is still that doctor's patient as far as the desk
+  is concerned, and an empty cell would read as nobody.
+- **The free consultation window, as the cloud applies it.** A patient who paid
+  for a consultation inside the hospital's window — `consultation.grace_days`,
+  a fortnight by default — is opened again at no charge, and the waiver is
+  written on the audit line naming the visit that earned it. A branch cannot
+  raise a bill, so this is not about letting anybody through a door; it is about
+  what the branch **records**. Without it a branch filed a fee the cloud itself
+  would never have raised, and the month-end question — why is this consultation
+  on no bill — had an answer in the cloud and none here. A part-paid
+  consultation does not qualify, a waived one earns nothing further, and a read
+  that fails charges the fee rather than refusing the patient.
+
 - **The twelve screens the cloud had grown since this node's console was
   generated.** The bed board, patients on a package, shift history, sent
   messages, alerts, the SMS queue, the staff rota, leave, servicing due, the
@@ -37,6 +114,28 @@ running the release workflow with a version typed into it.
   branch cannot raise a bill, so a visit opened here is never gated.
 
 ### Fixed
+
+- **Four kinds of record showed an empty heading.** A visit, an ANC pregnancy, a
+  DHIS2 return and a delivery name the fields at the top of their record
+  `visit.status`, `pregnancy.edd`, `return.period` — because the cloud answers
+  those details as a *bundle* keyed by the thing being shown. This node answers
+  one record, so the same field arrives as plain `status`, and every heading
+  field on those four was an em dash under a label reading "Visit.status" while
+  the row carried the value all along. The head names are generated from the
+  cloud and cannot be edited, so the reader gives way: a dotted name falls back
+  to its last part. A visit and a delivery also gained the patient number their
+  heading asks for.
+- **The till refusals said the wrong thing.** Opening, closing and extending a
+  shift were already refused, and the reason given was true and misleading in
+  equal measure — *"hms_shifts.shift_type cannot be left out"* invites somebody
+  to add a "Day or night?" box to the form, which would fix nothing. Which shift
+  a moment belongs to is arithmetic over the hospital's day and night start
+  times, and the hard part is that a night shift crossing midnight keeps the
+  date it *started*; closing a till counts the drawer against the shift's own
+  takings, which is a sum and not a field; and an extension corrects a row the
+  form names rather than creating one. All three now say so. **A branch takes
+  money with no shift on it** — `bill.pay` is planned here — and those payments
+  reconcile in the cloud, against the cloud's own shift.
 
 - **A console left open was never signed out.** The fifteen-minute idle window
   is measured on the server from the last sign of a person, and every
@@ -61,6 +160,50 @@ running the release workflow with a version typed into it.
   planning it would have closed a patient and left their history pointing
   nowhere. The console greys the button and says where the merge is done.
 
+- **The Windows installer's settings page was never in the installer.** The
+  page that asks for the branch id, the branch code, the cloud address, the sync
+  key and the console port was written, compiled and shipped three times without
+  ever appearing: it lives in a `<Fragment>`, and the WiX linker drops a fragment
+  that nothing references — no warning, no ICE, a clean build and a 29 MB MSI
+  with the page missing. Every readable source said the feature was there; the
+  README described the page, and `configure.ps1`'s own error told the operator to
+  "re-run the installer and fill in the branch id". Only the Dialog table
+  disagreed, and nothing opened it. So a double-clicked install asked for a
+  folder, asked for nothing else, and then failed in the configuration step
+  because no branch id had been given — leaving `msiexec /qn` with the properties
+  typed out, which is how every branch was in fact installed. `Package.wxs` now
+  carries the `UIRef` that references it, and a new check reads the built
+  database the way Windows will and fails the build if the page is absent,
+  unreachable, or missing the box an operator cannot proceed without.
+- **An upgrade reset five settings to the installer's defaults.** `LOCAL`,
+  `https://hkm-hsm.com`, `8787`, `loopback` and the ProgramData path were
+  declared as MSI property defaults, and a major upgrade re-runs msiexec with
+  none of the original properties — so it did not pass nothing, it passed those,
+  and `configure.ps1` cannot tell a default from an answer. Its guard, *anything
+  left empty keeps what the existing file says*, could never fire, because
+  nothing was ever empty. The sharp end was the branch code: `HMS_DB_PATH` is
+  built from its slug, so a branch installed as `KLA` came back as `LOCAL`, the
+  node opened `data\local.sqlite` instead of `data\kla.sqlite`, and a clinic's
+  console came up with no patients in it while `kla.sqlite` sat untouched beside
+  it — nothing destroyed and everything apparently lost. The defaults have moved
+  onto `HMS_PREV_*` twins that each search the registry for what the last install
+  wrote, and a type-51 action copies a twin into its property only where that
+  property is still empty, which orders them command line, then remembered, then
+  default. Four of the six keep no default even there, because the registry memo
+  starts with this version and a built-in default would have reset precisely the
+  nodes already in clinics; those are carried by `.env`, which never moved. The
+  sync key is deliberately never remembered — a credential does not belong in a
+  key every account on the machine can read — so its box comes up empty on an
+  upgrade, and the label now says that leaving it empty keeps the current one.
+- **`configure.ps1` could move a branch's database when asked to change nothing.**
+  The data root was resolved through a lookup for a key named `#DATAROOT`, which
+  can never match, because the parser skips every line beginning with `#`. It
+  read as a read-back and was not one: the answer always came from the parameter,
+  which always had a value, so a reconfiguration run that did not name `-Root` —
+  the documented way to rotate a sync key — rewrote `HMS_DB_PATH` to the default
+  location and the node opened a new empty file there. The root now comes back
+  out of the `HMS_DB_PATH` already in `.env`, two parents up, and the built-in
+  path is the last resort rather than the first.
 - **A failed Windows installation threw itself away.** The installer's last
   step waits up to 60 seconds for the service to reach Running and reports a
   failure otherwise, and that failure rolled the whole install back — so a port
@@ -81,6 +224,26 @@ running the release workflow with a version typed into it.
   before refusing to start and using no port at all.
 
 ### Changed
+
+- **Blood bank and insurance are hidden from the menu, not deleted.** The
+  manifest now carries a `hidden` flag per section, taken from the cloud's own
+  `ConsoleNav::HIDDEN`, so the screens still open, still answer a bookmark and
+  are still permission-checked — they are simply not offered. Dropping them from
+  the manifest would have deleted thirty-odd screens outright.
+
+- **The menu is ordered the way the cloud orders it**, including the cloud's
+  rank: the landing sections are pinned first, then the person's own department,
+  then everything else.
+
+- **A list says when, in the hospital's own time.** Timestamps are matched on
+  their shape rather than against a list of column names, because `SELECT t.*`
+  means a column the cloud adds arrives here untouched.
+
+- **The sidebar names the hospital by its short name** — "Red Sea", not "Red Sea
+  Specialized Medical Service".
+
+- **A cashier can find a bill by its visit number.** The search may now name a
+  derived column, so a joined value is searchable rather than only displayable.
 
 - Both macOS targets are built by one job instead of two. Two jobs each asking
   for `macos-latest` meant two draws from the scarcest runner queue GitHub has,

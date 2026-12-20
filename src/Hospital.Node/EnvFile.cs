@@ -450,6 +450,201 @@ public static class EnvFile
         }
     }
 
+    /// <summary>
+    /// Write settings back to the file, keeping everything else in it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A MERGE AND NOT A REWRITE. The file somebody is editing may hold keys
+    /// this build knows nothing about — a setting added by a later version, a
+    /// note the person who installed the machine left for the next one — and a
+    /// setup screen that silently dropped them would be a worse tool than the
+    /// text editor it replaces. A key already present is changed IN PLACE, so
+    /// the comment above it still describes the line below it.
+    /// </para>
+    /// <para>
+    /// A VALUE OF <see langword="null"/> REMOVES THE KEY. That is how the setup
+    /// screen turns a setting off: writing <c>KEY=</c> instead would leave an
+    /// ACTIVE empty value, which for <c>HMS_TLS_PFX</c> is the difference
+    /// between "no certificate configured" and "a certificate at the empty
+    /// path", and the second is a node that will not start.
+    /// </para>
+    /// <para>
+    /// THE FILE IS WRITTEN WHOLE AND THEN MOVED OVER THE OLD ONE. A node whose
+    /// machine loses power mid-write would otherwise come back to a settings
+    /// file truncated at whatever byte it reached, having forgotten its branch
+    /// — which is the one piece of state here that cannot be guessed back.
+    /// </para>
+    /// <para>
+    /// AND IT IS 0600 ON ANYTHING BUT WINDOWS. This file holds
+    /// <c>HMS_SYNC_KEY</c>, which is what authenticates this branch to the
+    /// cloud, and a certificate password beside it.
+    /// </para>
+    /// </remarks>
+    /// <param name="values">
+    /// Keys to set. A null value removes the key instead of emptying it.
+    /// </param>
+    /// <param name="path">The file to write. Defaults to <c>.env</c> beside the node.</param>
+    public static EnvTemplateWrite Save(
+        IReadOnlyDictionary<string, string?> values,
+        string? path = null)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        var target = path ?? Path.Combine(AppContext.BaseDirectory, ".env");
+        var existed = File.Exists(target);
+
+        try
+        {
+            var lines = existed
+                ? new List<string>(File.ReadAllLines(target))
+                : Header();
+
+            var written = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var i = lines.Count - 1; i >= 0; i--)
+            {
+                var key = KeyOf(lines[i]);
+
+                if (key is null || !values.TryGetValue(key, out var value))
+                {
+                    continue;
+                }
+
+                // LAST OCCURRENCE WINS, AND THE EARLIER ONES GO. `Load` applies
+                // a file top to bottom, so a duplicated key is decided by the
+                // last line — and leaving an older copy above the one just
+                // changed would show the person a value the node does not use.
+                if (!written.Add(key))
+                {
+                    lines.RemoveAt(i);
+
+                    continue;
+                }
+
+                if (value is null)
+                {
+                    lines.RemoveAt(i);
+                }
+                else
+                {
+                    lines[i] = key + "=" + Quoted(value);
+                }
+            }
+
+            var added = new List<string>();
+
+            foreach (var (key, value) in values)
+            {
+                if (value is not null && !written.Contains(key))
+                {
+                    added.Add(key + "=" + Quoted(value));
+                }
+            }
+
+            if (added.Count > 0)
+            {
+                lines.Add("");
+                lines.Add("# ── Set from the setup screen ──");
+                lines.AddRange(added);
+            }
+
+            var text = string.Join(Environment.NewLine, lines).TrimEnd() + Environment.NewLine;
+            var staging = target + ".new";
+
+            File.WriteAllText(staging, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            if (!OperatingSystem.IsWindows())
+            {
+                // BEFORE THE MOVE, not after it: between the two there would be
+                // a moment when the key was on disk world-readable.
+                File.SetUnixFileMode(staging, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            File.Move(staging, target, overwrite: true);
+
+            return new EnvTemplateWrite { Path = target, Written = true, Existed = existed };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // PROGRAM FILES IS NOT WRITABLE BY THE PERSON WHO DOUBLE-CLICKED,
+            // and that is the commonest failure here. The caller shows the path
+            // and the message rather than crashing a setup screen.
+            return new EnvTemplateWrite { Path = target, Error = exception.Message, Existed = existed };
+        }
+    }
+
+    /// <summary>The <c>KEY</c> of a <c>KEY=value</c> line, or null for anything else.</summary>
+    /// <remarks>
+    /// A COMMENTED-OUT SETTING IS NOT A SETTING. <c>#HMS_HTTP_PORT=9001</c> is
+    /// somebody's note, and rewriting its value in place would turn a note into
+    /// a live setting — while still looking commented out to the next reader,
+    /// because the hash would be part of the key.
+    /// </remarks>
+    private static string? KeyOf(string line)
+    {
+        var text = line.AsSpan().TrimStart();
+
+        if (text.IsEmpty || text[0] == '#')
+        {
+            return null;
+        }
+
+        var equals = text.IndexOf('=');
+
+        if (equals <= 0)
+        {
+            return null;
+        }
+
+        var key = text[..equals].Trim();
+
+        foreach (var character in key)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character != '_')
+            {
+                return null;
+            }
+        }
+
+        return key.ToString();
+    }
+
+    /// <summary>
+    /// A value as the reader will take it back.
+    /// </summary>
+    /// <remarks>
+    /// QUOTED ONLY WHERE IT HAS TO BE, because an unquoted value is what every
+    /// other line in the shipped template looks like and the file is read by
+    /// people. A leading or trailing space, a quote mark or a <c>#</c> are the
+    /// three that change meaning — the last one because the rest of the line
+    /// would be read as a comment.
+    /// </remarks>
+    private static string Quoted(string value)
+    {
+        var needs = value.Length != value.Trim().Length
+            || value.Contains('#', StringComparison.Ordinal)
+            || value.Contains('"', StringComparison.Ordinal)
+            || value.Contains('\'', StringComparison.Ordinal);
+
+        return needs
+            ? "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal)
+                           .Replace("\"", "\\\"", StringComparison.Ordinal) + "\""
+            : value;
+    }
+
+    private static List<string> Header() =>
+    [
+        "# ── Hospital.Node settings, written by the setup screen ──",
+        "#",
+        "# This file holds HMS_SYNC_KEY, which is what authenticates this branch",
+        "# to the cloud. Keep it readable only by the account the node runs as.",
+        "#",
+        "# Every setting here is an environment variable, and a real environment",
+        "# variable WINS over this file. See .env.example for what each one does.",
+        "",
+    ];
+
     /// <summary>The settings template this node carries, as shipped in .env.example.</summary>
     /// <remarks>
     /// ONE SOURCE OF TRUTH WITH THE REPOSITORY'S FILE. The csproj embeds
