@@ -111,3 +111,106 @@ jobs:
             throw "The WiX build reported success and produced no .msi"
           }
           $msi | ForEach-Object { "  {0}  {1:N0} bytes" -f $_.Name, $_.Length }
+
+      # ─────────────────────────────────────────────────────────────────────
+      # AND IS THE PAGE ACTUALLY IN IT? "It built" is not the same claim.
+      #
+      # BranchSettingsDlg.wxs was written, compiled and released three times
+      # without ever appearing in an installer. It is a <Fragment>, and the WiX
+      # linker drops a fragment that nothing references — no warning, no ICE, a
+      # clean build and a 29 MB MSI with the settings page missing. The README
+      # described the page throughout, so every human-readable source agreed the
+      # feature was there; the only disagreement was in a table nobody opened.
+      #
+      # So this reads the built database the way Windows will. It is the only
+      # test in this repository that can see the difference between a dialog
+      # that exists and a dialog that was compiled, and it exists because that
+      # difference shipped.
+      # ─────────────────────────────────────────────────────────────────────
+      - name: The installer carries its settings page
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $msiPath = (Get-ChildItem -Path installer/windows/bin -Recurse -Filter *.msi |
+                      Select-Object -First 1).FullName
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installer.GetType().InvokeMember(
+                  'OpenDatabase', 'InvokeMethod', $null, $installer, @($msiPath, 0))
+
+          function Invoke-MsiQuery([string] $Sql) {
+            $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($Sql))
+            [void]$view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+            $rows = @()
+            while ($true) {
+              $rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+              if (-not $rec) { break }
+              $rows += $rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, @(1))
+            }
+            [void]$view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+            return ,$rows
+          }
+
+          $problems = @()
+
+          # 1. The page is in the package at all.
+          if (-not (Invoke-MsiQuery "SELECT Dialog FROM Dialog WHERE Dialog='BranchSettingsDlg'")) {
+            $problems += "the Dialog table has no BranchSettingsDlg - the fragment was dropped again; check the UIRef in Package.wxs"
+          }
+
+          # 2. Something actually navigates to it. A dialog nothing reaches is
+          #    the same as no dialog, and the Order 5 publish is the only route.
+          if (-not (Invoke-MsiQuery ("SELECT Dialog_ FROM ControlEvent " +
+                    "WHERE Dialog_='InstallDirDlg' AND Argument='BranchSettingsDlg'"))) {
+            $problems += "nothing publishes NewDialog BranchSettingsDlg from InstallDirDlg - the page is unreachable"
+          }
+
+          # 3. The box an operator cannot proceed without.
+          if (-not (Invoke-MsiQuery ("SELECT Control FROM Control " +
+                    "WHERE Dialog_='BranchSettingsDlg' AND Property='HMS_BRANCH_ID'"))) {
+            $problems += "BranchSettingsDlg has no control bound to HMS_BRANCH_ID"
+          }
+
+          # 4. The settings are remembered across an upgrade: six searches, and
+          #    the recall actions scheduled where AppSearch could be found.
+          $searches = Invoke-MsiQuery "SELECT Signature_ FROM RegLocator"
+          if ($searches.Count -ne 6) {
+            $problems += "expected 6 RegLocator rows for the remembered settings, found $($searches.Count)"
+          }
+          foreach ($seq in @('InstallExecuteSequence', 'InstallUISequence')) {
+            if (-not (Invoke-MsiQuery "SELECT Action FROM $seq WHERE Action='RecallBranchCode'")) {
+              $problems += "RecallBranchCode is not in $seq - the remembered values never reach the install"
+            }
+          }
+
+          # 5. NO DEFAULTS ON THE DANGEROUS FOUR. A property with no Value does
+          #    not appear in the Property table at all, so presence IS the bug:
+          #    it is what made every upgrade overwrite a working branch.
+          foreach ($p in @('HMS_BRANCH_ID', 'HMS_BRANCH_CODE', 'HMS_SYNC_PEER_URL', 'HMS_DATA_ROOT')) {
+            if (Invoke-MsiQuery "SELECT Property FROM Property WHERE Property='$p'") {
+              $problems += "$p has an installer default again - an upgrade will pass it over the branch's own setting"
+            }
+          }
+
+          # 6. And the credential is still not in the registry memo.
+          if (Invoke-MsiQuery "SELECT Registry FROM Registry WHERE Value='[HMS_SYNC_KEY]'") {
+            $problems += "the sync key is being written to the registry - it belongs only in .env, locked to SYSTEM"
+          }
+
+          if ($problems) {
+            $problems | ForEach-Object { Write-Host "  x $_" }
+            throw "the installer built, but it is not the installer this repository describes"
+          }
+          "  settings page present, reachable, and the four dangerous defaults are gone"
+
+      # KEPT, NOT THROWN AWAY. Nothing off Windows can open an MSI's tables, so
+      # this is the only way a reviewer can check what the package actually
+      # contains rather than trusting the step above to have asked the right
+      # questions.
+      - name: Keep the installer for inspection
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: installer-msi
+          path: installer/windows/bin/**/*.msi
+          if-no-files-found: error
+          retention-days: 7
