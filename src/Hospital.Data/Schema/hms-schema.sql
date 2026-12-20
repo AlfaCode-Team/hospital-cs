@@ -392,7 +392,7 @@ CREATE TABLE "hms_bills" (
     "created_at" TEXT NOT NULL,
     "created_by" TEXT,
     "updated_at" TEXT NOT NULL,
-    "updated_by" TEXT, "payer_id" TEXT, "scheme_id" TEXT, "member_id" TEXT, "payer_amount" INTEGER NOT NULL DEFAULT 0, "copay_amount" INTEGER NOT NULL DEFAULT 0,
+    "updated_by" TEXT, "payer_id" TEXT, "scheme_id" TEXT, "member_id" TEXT, "payer_amount" INTEGER NOT NULL DEFAULT 0, "copay_amount" INTEGER NOT NULL DEFAULT 0, "released_at" TEXT, "released_by" TEXT, "release_reason" TEXT,
     PRIMARY KEY ("id")
 );
 

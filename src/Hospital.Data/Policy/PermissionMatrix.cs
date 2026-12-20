@@ -86,7 +86,12 @@ public static class PermissionMatrix
         // DO NOT NARROW THESE WITHOUT CHANGING THE CLOUD FIRST. PermissionTests
         // reads PermissionMatrix.php out of the plugin checkout and fails on the
         // first cell that differs, which is how this drift was found.
-        ["patients"] =      ["A", "A", "A", "V", "V", "V", "V", "V",
+        // `cashier` NARROWED to C in December 2026, with the cloud: the desk
+        // registers and corrects, and merging two records or deciding who is
+        // private belongs to the records office. "Add means create but not
+        // undo." The cloud moved first; this follows it, as the note above says
+        // it must.
+        ["patients"] =      ["A", "A", "C", "V", "V", "V", "V", "V",
                              "V", "V", "V", "V", "A"],
         ["visits"] =        ["A", "A", "A", "C", "C", "C", "C", "C",
                              "C", "C", "C", "V", "V"],

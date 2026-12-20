@@ -75,8 +75,12 @@ public static class PermissionTests
             Assert.True(PermissionMatrix.Allows([Role.Doctor], "patients", AccessLevel.View));
             Assert.False(PermissionMatrix.Allows([Role.Doctor], "patients", AccessLevel.Create));
 
-            // Reception creates and corrects:
-            Assert.True(PermissionMatrix.Allows([Role.Cashier], "patients", AccessLevel.All));
+            // Reception creates and corrects — and stops there. 'A' on this row
+            // is the undo half (merge, privacy, taking an allergy off a record)
+            // and it belongs to the records office, as on the cloud.
+            Assert.True(PermissionMatrix.Allows([Role.Cashier], "patients", AccessLevel.Create));
+            Assert.False(PermissionMatrix.Allows([Role.Cashier], "patients", AccessLevel.All));
+            Assert.True(PermissionMatrix.Allows([Role.Records], "patients", AccessLevel.All));
 
             // A nurse opens a visit; only reception and the administrator take
             // one back:

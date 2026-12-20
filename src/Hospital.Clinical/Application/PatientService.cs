@@ -54,8 +54,9 @@ public sealed class PatientService : IPatientService
         ArgumentNullException.ThrowIfNull(request);
 
         // FIRST LINE, AS ON THE CLOUD. SRS 3.2 gives 'patients' an A to the
-        // administrator and the cashier (reception) and a V to everybody
-        // clinical — so a doctor may look a patient up and may not create one.
+        // administrator and the records office, a C to the cashier (reception)
+        // and a V to everybody clinical — so a doctor may look a patient up and
+        // may not create one.
         await RequireAsync(caller, AccessLevel.Create, cancellationToken).ConfigureAwait(false);
 
         var errors = request.Validate();
@@ -103,11 +104,12 @@ public sealed class PatientService : IPatientService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // ALL, NOT CREATE. Correcting somebody's identity is not the same act as
-        // registering them, and the matrix says so: 'patients' is A for the
-        // administrator and the cashier and V for the clinical roles, so a nurse
-        // who may register a walk-in may not rewrite an existing record.
-        await RequireAsync(caller, AccessLevel.All, cancellationToken).ConfigureAwait(false);
+        // CREATE, AS ON THE CLOUD. The matrix spells C "create/edit", and every
+        // change is stamped with who made it and kept in the record's history,
+        // so correcting a phone number takes nothing away. What stays at A on
+        // this row is the undo half — merging two records and deciding who is
+        // private — which the records office holds and the desk does not.
+        await RequireAsync(caller, AccessLevel.Create, cancellationToken).ConfigureAwait(false);
 
         var errors = request.Validate();
 
