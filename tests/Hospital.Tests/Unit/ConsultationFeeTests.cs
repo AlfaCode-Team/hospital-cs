@@ -242,6 +242,179 @@ public static class ConsultationFeeTests
             Assert.False(opened.FeeRequired, "A branch desk gated a visit it cannot charge for.");
         });
 
+        /*
+         * ───────────────────────────────────────────────────────────────────
+         * THE FREE WINDOW
+         * ───────────────────────────────────────────────────────────────────
+         *
+         * "Allow patients who have paid for medical consultation to return
+         * within 14 days without paying another consultation fee."
+         *
+         * The branch cannot charge, so this is not about letting a patient
+         * through — a branch-opened visit was never gated. It is about what the
+         * branch RECORDS, and therefore what the cloud's reports read after the
+         * sync: a visit opened here with a fee the cloud itself would have
+         * waived is a consultation on no bill with nothing to explain it.
+         */
+        tests.Add("fee", "a patient who paid inside the window is not charged for the consultation again", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var visits = new VisitRepository(fixture.Database);
+            var service = Service(fixture, visits);
+
+            var patient = await PatientAsync(fixture);
+            var consultation = await SeedConsultationAsync(fixture, "General consultation", price: 12_000);
+
+            // FOUR DAYS AGO, AND PAID IN FULL AT THE CASHIER.
+            await PaidVisitAsync(fixture, patient.Id, fee: 12_000, daysAgo: 4, paid: 12_000);
+
+            var opened = await service.OpenAsync(
+                new OpenVisitRequest
+                {
+                    PatientId = patient.Id,
+                    Type = "opd",
+                    ConsultationServiceId = consultation,
+                },
+                Caller.System);
+
+            Assert.Equal(0L, opened.ConsultationFee);
+
+            // AND THE CONSULTATION STAYS ON THE RECORD. What was given is part
+            // of the visit even when it was given free — the reports read this
+            // column to know which consultation it was.
+            Assert.Equal(consultation, opened.ConsultationServiceId);
+
+            // THE WAIVER IS ON THE AUDIT LINE, naming the visit that earned it,
+            // which is where the cloud records it too.
+            var line = await fixture.Database
+                .ScalarAsync<string>(
+                    "SELECT details FROM hms_audit_log WHERE action = 'visit.opened' ORDER BY rev DESC LIMIT 1")
+                .ConfigureAwait(false);
+
+            Assert.NotNull(line);
+            Assert.Contains(line!, "consultation.grace_window");
+            Assert.Contains(line!, "paid_days_ago");
+        });
+
+        /*
+         * THE FEE IS CLEARED OR IT IS NOT. A patient who paid five of fifteen
+         * thousand has not paid for a consultation, and the same code says so
+         * here as at the doctor's door — ConsultationFee.Outstanding.
+         */
+        tests.Add("fee", "a part-paid consultation does not earn the free window", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var visits = new VisitRepository(fixture.Database);
+            var service = Service(fixture, visits);
+
+            var patient = await PatientAsync(fixture);
+            var consultation = await SeedConsultationAsync(fixture, "General consultation", price: 12_000);
+
+            await PaidVisitAsync(fixture, patient.Id, fee: 15_000, daysAgo: 4, paid: 5_000);
+
+            var opened = await service.OpenAsync(
+                new OpenVisitRequest
+                {
+                    PatientId = patient.Id,
+                    Type = "opd",
+                    ConsultationServiceId = consultation,
+                },
+                Caller.System);
+
+            Assert.Equal(12_000L, opened.ConsultationFee);
+        });
+
+        /*
+         * A WAIVER DOES NOT ROLL FORWARD. If a free consultation could itself
+         * start a new window, one paid visit would buy a patient free
+         * consultations for ever, a fortnight at a time. It cannot, and the
+         * reason is mechanical rather than a flag: a waived visit carries a zero
+         * fee, and only a visit whose fee was ABOVE zero is ever considered.
+         */
+        tests.Add("fee", "a consultation that was itself waived earns nothing", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var visits = new VisitRepository(fixture.Database);
+            var service = Service(fixture, visits);
+
+            var patient = await PatientAsync(fixture);
+            var consultation = await SeedConsultationAsync(fixture, "General consultation", price: 12_000);
+
+            // A visit that named a consultation and was charged nothing for it.
+            await PaidVisitAsync(fixture, patient.Id, fee: 0, daysAgo: 4, paid: 0);
+
+            var opened = await service.OpenAsync(
+                new OpenVisitRequest
+                {
+                    PatientId = patient.Id,
+                    Type = "opd",
+                    ConsultationServiceId = consultation,
+                },
+                Caller.System);
+
+            Assert.Equal(12_000L, opened.ConsultationFee);
+        });
+
+        tests.Add("fee", "a consultation older than the window is charged again", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var visits = new VisitRepository(fixture.Database);
+            var service = Service(fixture, visits);
+
+            var patient = await PatientAsync(fixture);
+            var consultation = await SeedConsultationAsync(fixture, "General consultation", price: 12_000);
+
+            await PaidVisitAsync(fixture, patient.Id, fee: 12_000, daysAgo: 20, paid: 12_000);
+
+            var opened = await service.OpenAsync(
+                new OpenVisitRequest
+                {
+                    PatientId = patient.Id,
+                    Type = "opd",
+                    ConsultationServiceId = consultation,
+                },
+                Caller.System);
+
+            Assert.Equal(12_000L, opened.ConsultationFee);
+        });
+
+        /*
+         * ZERO DAYS IS A POLICY AND NOT AN UNSET VALUE: a hospital that charges
+         * for every consultation sets 0, and the window never opens. Read from
+         * the settings row the cloud sent, like every other policy here.
+         */
+        tests.Add("fee", "a hospital that allows no free window charges the consultation again", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var visits = new VisitRepository(fixture.Database);
+            var service = Service(fixture, visits);
+
+            var patient = await PatientAsync(fixture);
+            var consultation = await SeedConsultationAsync(fixture, "General consultation", price: 12_000);
+
+            await fixture.SeedAsync(
+                "hms_settings", "s-grace", rev: 1, updatedAt: "2026-01-01 00:00:00",
+                ("setting_key", "consultation.grace_days"), ("setting_value", "0"));
+
+            await PaidVisitAsync(fixture, patient.Id, fee: 12_000, daysAgo: 4, paid: 12_000);
+
+            var opened = await service.OpenAsync(
+                new OpenVisitRequest
+                {
+                    PatientId = patient.Id,
+                    Type = "opd",
+                    ConsultationServiceId = consultation,
+                },
+                Caller.System);
+
+            Assert.Equal(12_000L, opened.ConsultationFee);
+        });
+
         tests.Add("fee", "a service that is not a consultation is refused by name", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();
@@ -403,6 +576,75 @@ public static class ConsultationFeeTests
                 fixture.BranchCode),
             schema,
             fixture.BranchId);
+    }
+
+    /// <summary>A registered patient, through the real registration path.</summary>
+    private static Task<PatientDto> PatientAsync(Fixture fixture) =>
+        new PatientService(
+                new PatientRepository(fixture.Database),
+                new NumberSequence(fixture.Database, fixture.Clock),
+                fixture.Work,
+                fixture.Audit,
+                fixture.Permits,
+                fixture.BranchCode)
+            .RegisterAsync(new RegisterPatientRequest { FullName = "Aber Grace", AgeYears = 29 }, Caller.System);
+
+    /// <summary>
+    /// A consultation this patient had N days ago, and what was paid for it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// DATED FROM THE FIXTURE'S CLOCK, NOT FROM A LITERAL. The window is
+    /// measured against `now`, and the other fixtures in this file use a fixed
+    /// 2026-12-16 that is eleven months AFTER the frozen clock — a visit seeded
+    /// at that date is in the future and no window reasoning about it means
+    /// anything.
+    /// </para>
+    /// <para>
+    /// GATED AND BILLED, which is what a cloud-opened consultation looks like
+    /// when it reaches a branch. A fee of zero is the waived case and gets no
+    /// bill at all, because a waived consultation was never charged.
+    /// </para>
+    /// </remarks>
+    private static async Task<string> PaidVisitAsync(
+        Fixture fixture,
+        string patientId,
+        long fee,
+        int daysAgo,
+        long paid)
+    {
+        var at = LocalStore.Stamp(fixture.Clock.UtcNow.AddDays(-daysAgo));
+        var visitId = "visit-" + Guid.NewGuid().ToString("N")[..8];
+
+        await fixture.SeedAsync(
+            "hms_visits", visitId, rev: 1, updatedAt: at,
+            ("visit_no", "V-" + visitId[..4]),
+            ("patient_id", patientId),
+            ("type", "opd"),
+            ("status", "closed"),
+            ("consultation_service_id", "svc-earlier"),
+            ("consultation_fee", fee),
+            ("fee_required", fee > 0 ? 1 : 0),
+            ("created_at", at));
+
+        if (fee <= 0)
+        {
+            return visitId;
+        }
+
+        await fixture.SeedAsync(
+            "hms_bills", "bill-for-" + visitId, rev: 1, updatedAt: at,
+            ("bill_no", "B-" + visitId[..4]),
+            ("visit_id", visitId),
+            ("patient_id", patientId),
+            ("patient_name", "Aber Grace"),
+            ("total", fee),
+            ("paid", paid),
+            ("balance", fee - paid),
+            ("status", "open"),
+            ("is_counter_sale", 0));
+
+        return visitId;
     }
 
     private static VisitService Service(Fixture fixture, VisitRepository visits) =>

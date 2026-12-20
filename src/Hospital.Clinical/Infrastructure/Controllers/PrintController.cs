@@ -36,6 +36,36 @@ public sealed class PrintController
         ActionResult.Ok(
             await _print.SlipAsync(body.Id, Caller.Of(identity), cancellationToken).ConfigureAwait(false));
 
+    public async Task<ActionResult> Receipt(
+        PrintReference body,
+        Identity? identity,
+        CancellationToken cancellationToken) =>
+        ActionResult.Ok(
+            await _print.ReceiptAsync(body.Id, Caller.Of(identity), cancellationToken).ConfigureAwait(false));
+
+    public async Task<ActionResult> Invoice(
+        PrintReference body,
+        Identity? identity,
+        CancellationToken cancellationToken) =>
+        ActionResult.Ok(
+            await _print.InvoiceAsync(body.Id, Caller.Of(identity), cancellationToken).ConfigureAwait(false));
+
+    public async Task<ActionResult> Prescription(
+        PrintReference body,
+        Identity? identity,
+        CancellationToken cancellationToken) =>
+        ActionResult.Ok(
+            await _print.PrescriptionAsync(body.Id, Caller.Of(identity), cancellationToken)
+                .ConfigureAwait(false));
+
+    public async Task<ActionResult> ShiftSummary(
+        PrintReference body,
+        Identity? identity,
+        CancellationToken cancellationToken) =>
+        ActionResult.Ok(
+            await _print.ShiftSummaryAsync(body.Id, Caller.Of(identity), cancellationToken)
+                .ConfigureAwait(false));
+
     /// <summary>What has been rendered and has not reached a printer.</summary>
     public async Task<ActionResult> Waiting(Identity? identity, CancellationToken cancellationToken) =>
         ActionResult.Ok(

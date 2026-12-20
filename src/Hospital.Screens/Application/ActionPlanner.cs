@@ -202,6 +202,45 @@ public sealed class ActionPlanner
         // does it; the branch finds the pair and says who to merge.
         ["patient.merge"] = "a merge moves every record of one patient onto another, across dozens of tables "
             + "and in one transaction. This node writes one row at a time, so the merge is done in the cloud.",
+
+        // ── THE TILL IS NOT OPENED, CLOSED OR EXTENDED FROM A BRANCH ────────
+        //
+        // All three of these were ALREADY refused before this entry existed,
+        // and the reason the planner gave was true and misleading in equal
+        // measure: "hms_shifts.shift_type cannot be left out and nothing on
+        // this form supplies it". A cashier reading that would reasonably add a
+        // "Day or night?" box to the form and expect it to work, and three
+        // things would still be wrong:
+        //
+        //   shift_type     is NOT a question for the person opening the till.
+        //                  It is arithmetic over `shift.day_start` and
+        //                  `shift.night_start`, and the hard part is that a
+        //                  night shift crossing midnight keeps the date it
+        //                  STARTED — 02:00 on the 5th belongs to the night of
+        //                  the 4th, and money filed under the 5th is money the
+        //                  count cannot explain. The cloud has ShiftWindow for
+        //                  exactly this; this node has nothing that needs it.
+        //   close          is not an insert. It corrects the caller's own OPEN
+        //                  shift, a row no path names, and it has to write
+        //                  `expected_cash` — the cash taken across the shift's
+        //                  span, which is a sum and not a field.
+        //   extend         is likewise an update, to the shift its FORM names
+        //                  rather than its path, and the new deadline is
+        //                  counted from the end of the shift and not from now.
+        //
+        // This engine plans one row from one form, so none of the three is a
+        // missing column. They are a till lifecycle, and it is in the cloud.
+        //
+        // WHAT THIS COSTS THE BRANCH, SAID PLAINLY: `bill.pay` IS planned here,
+        // so a branch takes money with no shift_id on it. Those payments
+        // reconcile in the cloud against the cloud's own shift, which is the
+        // same place the shift was opened.
+        ["shift.open"] = "which shift a moment belongs to is worked out from the hospital's day and night "
+            + "start times, and a night shift keeps the date it started. The cloud opens the till.",
+        ["shift.close"] = "closing a till counts the cash against what the shift took, which is a sum over "
+            + "the whole shift rather than anything on this form. The cloud closes the till.",
+        ["shift.extend"] = "an extension moves the deadline of a till that is already open, counted from the "
+            + "end of its shift. This node writes new rows, not corrections to one a form names.",
     };
 
     private readonly Dictionary<string, WritePlan> _plans = new(StringComparer.Ordinal);

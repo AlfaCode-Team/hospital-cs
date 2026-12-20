@@ -32,7 +32,22 @@ public sealed record Declaration(
     IReadOnlyDictionary<string, PanelSpec> Panels);
 
 /// <summary>One group in the sidebar — "Front desk", "Blood bank".</summary>
-public sealed record Section(string Id, string Label, int Order, IReadOnlyList<Screen> Items);
+/// <param name="Hidden">
+/// Kept out of the MENU on this deployment, and nothing more. The screens are
+/// still declared, still routed and still permission-checked, so a bookmark to
+/// one resolves exactly as before — see <c>ScreenService.NavAsync</c>. The flag
+/// comes from the cloud's <c>ConsoleNav::HIDDEN</c> through the generator, so a
+/// hospital that starts taking insurance gets its menu back by deleting a line
+/// in the cloud, with nothing to change here.
+///
+/// Hiding a section is tidying, never a security control.
+/// </param>
+public sealed record Section(
+    string Id,
+    string Label,
+    int Order,
+    bool Hidden,
+    IReadOnlyList<Screen> Items);
 
 /// <summary>
 /// One screen. <paramref name="Module"/> and <paramref name="Level"/> are the

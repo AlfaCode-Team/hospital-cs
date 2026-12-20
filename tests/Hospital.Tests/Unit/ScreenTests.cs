@@ -166,6 +166,90 @@ public static class ScreenTests
             }
         });
 
+        tests.Add("screens", "a hidden section is off the menu, and its screens still open", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            // AN OWNER, DELIBERATELY. The owner holds `all` on every module, so
+            // anything missing from THIS menu is missing because it was hidden
+            // and not because it was gated — which is the whole distinction the
+            // feature rests on.
+            var nav = await service.NavAsync(Owner);
+            var sections = nav.Sections.Select(section => section.Id).ToHashSet(StringComparer.Ordinal);
+
+            Assert.True(!sections.Contains("blood"),
+                "Blood bank is still in the menu. It is listed in the cloud's ConsoleNav::HIDDEN.");
+            Assert.True(!sections.Contains("insurance"),
+                "Insurance is still in the menu. It is listed in the cloud's ConsoleNav::HIDDEN.");
+
+            // ── AND THIS IS THE HALF THAT MAKES IT A HIDE ───────────────────
+            //
+            // Hidden means the heading is gone, not the screen. A bookmark, a
+            // link in a message and a sync that fills the fridge all still have
+            // to work, because the hospital asked for Blood bank to be hidden
+            // "for now" — and putting it back must not be a data migration.
+            var donors = await service.ListAsync(new ListQuery { Screen = "blood-donors" }, Owner);
+
+            Assert.NotNull(donors);
+
+            var claims = await service.ListAsync(new ListQuery { Screen = "claims" }, Owner);
+
+            Assert.NotNull(claims);
+        });
+
+        tests.Add("screens", "the menu pins the landing four, then the person's own department", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+            var nav = await service.NavAsync(As(Role.Theatre));
+            var order = nav.Sections.Select(section => section.Id).ToList();
+
+            // ── THE PINNED BAND: `order < 20` IN THE CLOUD'S OWN TABLE ──────
+            //
+            // Overview is 10; the 20 December change requests moved Messages,
+            // Catalogues and Billing to 12, 14 and 16 so that they land here.
+            // Asserting the ORDER rather than mere presence is the point: this
+            // is the item the hospital asked for by name.
+            var pinned = order.TakeWhile(id => id is "overview" or "messages" or "catalogues" or "billing").ToList();
+
+            Assert.True(pinned.Count > 0 && pinned[0] == "overview",
+                "Overview is not the first thing in the menu; it is the landing screen. Got: "
+                    + string.Join(" > ", order));
+
+            // A theatre nurse holds nothing on `reports`, so Overview can be the
+            // only pinned section she sees. Whichever of the four she DOES get
+            // must come before her own department, and in declared order.
+            Assert.True(pinned.SequenceEqual(pinned.OrderBy(id => id switch
+            {
+                "overview" => 10, "messages" => 12, "catalogues" => 14, _ => 16,
+            })),
+                "the pinned sections are out of the cloud's declared order: " + string.Join(" > ", pinned));
+
+            // ── THEN HER OWN WORK, ABOVE EVERYTHING SHE ONLY READS ──────────
+            //
+            // Operating theatre is `order` 51, which is NINTH along the life of
+            // a patient — under Maternity, Imaging and Clinical coding, none of
+            // which she opens. Ranking on `all` is what lifts it.
+            var theatre = order.IndexOf("theatre");
+
+            Assert.True(theatre >= 0, "a theatre nurse was offered no theatre section at all.");
+
+            foreach (var later in new[] { "maternity", "imaging", "coding" })
+            {
+                var at = order.IndexOf(later);
+
+                if (at >= 0)
+                {
+                    Assert.True(theatre < at,
+                        $"'{later}' sits above a theatre nurse's own department. Got: "
+                            + string.Join(" > ", order));
+                }
+            }
+        });
+
         tests.Add("screens", "a screen a role may not open is refused, not quietly emptied", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();
@@ -253,17 +337,28 @@ public static class ScreenTests
             // actions; it must not move DOWN without somebody noticing, because
             // that means writes this node used to do it no longer offers.
             //
-            // 192 of 250 on 16 December 2026. The fifty-eight it refuses are not
-            // a backlog, they are five honest answers: sixteen enter line items
-            // as a grid and would need several rows to agree with each other,
-            // five import a CSV, three write a credential this node must never
-            // hold, one folds a patient's whole history onto another record,
-            // and the rest need a column no form supplies and nothing here can
-            // derive — a gestation in weeks, an ICD-10 chapter, a payer behind
-            // a membership. Each is refused BY NAME with that reason, so the
-            // console greys the button and says it.
+            // 195 of 257 on 20 December 2026. The sixty-two it refuses are not a
+            // backlog, they are seven honest answers:
+            //
+            //   27  need a column no form supplies and nothing here can derive —
+            //       a gestation in weeks, an ICD-10 chapter, the payer behind a
+            //       membership.
+            //   18  enter line items as a grid, and would need several rows to
+            //       agree with each other in one act.
+            //    5  import a CSV, and a branch node has no importer.
+            //    4  hang a row off a column this branch's schema does not have.
+            //    3  are the till lifecycle — opening, closing and extending a
+            //       shift. See ActionPlanner.Policy: which shift a moment belongs
+            //       to is arithmetic over the hospital's day and night start
+            //       times, and closing one counts the drawer against a sum.
+            //    3  would write a credential this node must never hold.
+            //    1  folds a patient's whole history onto another record, and one
+            //       belongs to a screen with no table at all.
+            //
+            // Each is refused BY NAME with that reason, so the console greys the
+            // button and says it.
             Assert.True(
-                planner.Plans.Count >= 190,
+                planner.Plans.Count >= 195,
                 $"only {planner.Plans.Count} of {total} actions could be planned; "
                     + "something stopped resolving. Refused: "
                     + string.Join(" | ", planner.Refused.Select(r => r.Key + ": " + r.Value)));
@@ -699,7 +794,7 @@ public static class ScreenTests
                 $"the console declares only {declaration.Sections.Count} sections.");
 
             Assert.True(
-                declaration.Details.Count >= 50,
+                declaration.Details.Count >= 52,
                 $"only {declaration.Details.Count} kinds of record open.");
         });
 

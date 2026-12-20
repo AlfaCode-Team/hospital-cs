@@ -52,6 +52,16 @@ public sealed class HospitalSettings
 
     public const string ReceiptFooter = "receipt.footer";
 
+    /// <summary>
+    /// How much of a bill must be paid before the work is released, per cent.
+    /// </summary>
+    /// <remarks>
+    /// The cloud's <c>billing.deposit_release_percent</c>. Spelled here rather
+    /// than inlined at its one reader so that a screen and a future write agree
+    /// about which row they are reading.
+    /// </remarks>
+    public const string DepositReleasePercentKey = "billing.deposit_release_percent";
+
     private readonly IReadOnlyDictionary<string, string?> _values;
 
     public HospitalSettings(IReadOnlyDictionary<string, string?> values) => _values = values;
@@ -114,6 +124,36 @@ public sealed class HospitalSettings
         int.TryParse(Text(key, ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
             ? value
             : fallback;
+
+    /// <summary>
+    /// How much of a bill has to be paid before the laboratory, the pharmacy or
+    /// the ward may hand the work over.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 100 IS THE DEFAULT AND IS EXACTLY THE OLD RULE. At 100 the deposit IS the
+    /// total, so it can only be met when the balance is zero — which is what
+    /// every hospital was running before the setting existed. A branch that
+    /// never receives the row therefore behaves as it always did, and that is
+    /// the only safe default for a number that decides whether a patient is
+    /// treated.
+    /// </para>
+    /// <para>
+    /// 0 IS A REAL POLICY AND NOT AN UNSET VALUE: a hospital that treats first
+    /// and bills afterwards sets 0 and everything releases. Said explicitly
+    /// because a guard "rejecting" 0 would silently turn that policy into 100 —
+    /// the cloud's <c>ReleaseGate</c> makes the same point in both directions.
+    /// </para>
+    /// <para>
+    /// CLAMPED HERE AS WELL AS IN THE QUERY. A settings box can be typed into,
+    /// and a stored 250 should read back as "the whole bill" rather than as a
+    /// demand for two and a half times it. An unreadable value falls back to 100
+    /// through <see cref="Number"/>, which is the cautious direction: a blank
+    /// row must not read as "release everything".
+    /// </para>
+    /// </remarks>
+    public int DepositReleasePercent =>
+        Math.Max(0, Math.Min(100, Number(DepositReleasePercentKey, 100)));
 
     /// <summary>Everything, for a settings screen.</summary>
     public IReadOnlyDictionary<string, string?> All => _values;

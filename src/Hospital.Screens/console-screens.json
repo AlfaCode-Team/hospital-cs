@@ -17,7 +17,12 @@
     "patient_no",
     "phone",
     "national_id"
-   ]
+   ],
+   "columns": {
+    "doctor_name": {
+     "expr": "(select u.full_name from hms_visits v inner join hms_users u on u.id = v.doctor_id where v.patient_id = {t}.id and v.doctor_id is not null and v.is_voided = 0 order by v.created_at desc, v.rev desc, v.id desc limit 1)"
+    }
+   }
   },
   "visits": {
    "table": "hms_visits",
@@ -36,6 +41,13 @@
     },
     "started_at": {
      "alias": "created_at"
+    },
+    "patient_no": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "patient_no"
+     }
     }
    }
   },
@@ -163,6 +175,9 @@
       "table": "hms_patients",
       "column": "full_name"
      }
+    },
+    "feeState": {
+     "expr": "coalesce((select case when b.status = 'voided' then 'unpaid' when b.balance <= 0 then 'paid' when trim(coalesce(b.released_at, '')) <> '' then 'approved' when b.paid >= min(b.total, (b.total * :release_percent + 99) / 100) then 'deposit' else 'unpaid' end from hms_bills b where b.visit_id = {t}.visit_id and b.is_voided = 0 limit 1), 'unknown')"
     }
    }
   },
@@ -274,8 +289,18 @@
    "order": "created_at desc",
    "search": [
     "bill_no",
-    "patient_name"
-   ]
+    "patient_name",
+    "visit_no"
+   ],
+   "columns": {
+    "visit_no": {
+     "join": {
+      "via": "visit_id",
+      "table": "hms_visits",
+      "column": "visit_no"
+     }
+    }
+   }
   },
   "debtors": {
    "table": "hms_bills",
@@ -799,6 +824,13 @@
       "via": "patient_id",
       "table": "hms_patients",
       "column": "full_name"
+     }
+    },
+    "patient_no": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "patient_no"
      }
     }
    }

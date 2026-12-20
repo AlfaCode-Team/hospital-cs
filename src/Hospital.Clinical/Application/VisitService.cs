@@ -112,6 +112,33 @@ public sealed class VisitService : IVisitService
         var consultationFee = await ConsultationPriceAsync(request.ConsultationServiceId, cancellationToken)
             .ConfigureAwait(false);
 
+        // ── THE FREE WINDOW ─────────────────────────────────────────────────
+        //
+        // A patient who paid for a consultation inside the hospital's window is
+        // seen again without paying for another one. Checked BEFORE the price is
+        // written and not at the doctor's door, for the cloud's reason: the fee
+        // has to be ABSENT rather than merely un-enforced. A fee recorded and
+        // then forgiven leaves a number the month-end report has to explain and
+        // a line a cashier has to apologise for; a fee never recorded leaves the
+        // visit saying what the patient actually owed, which is nothing.
+        //
+        // Looked up only when there is something to waive. A visit with no
+        // consultation on it — a dressing change, a lab-only walk-in — asks the
+        // question for nothing.
+        var waiver = consultationFee > 0
+            ? await _visits
+                .GraceAsync(request.PatientId, _work.BranchId, _work.Instant, cancellationToken)
+                .ConfigureAwait(false)
+            : null;
+
+        if (waiver is not null)
+        {
+            // The consultation itself STAYS on the visit. What was given is part
+            // of the record even when it was given free, and the reports read
+            // `consultation_service_id` to know which consultation it was.
+            consultationFee = 0;
+        }
+
         var id = UnitOfWork.NewId();
 
         await _work.WriteAsync(caller.UserId, async stamp =>
@@ -134,11 +161,26 @@ public sealed class VisitService : IVisitService
             id,
             caller.UserId,
             caller.Username,
-            new Dictionary<string, object?>(2)
-            {
-                ["patient_id"] = request.PatientId,
-                ["type"] = request.Type,
-            },
+            // THE WAIVER IS RECORDED ON THE VISIT THAT GOT IT, naming the visit
+            // that earned it, and on the audit line rather than in a column —
+            // which is where the cloud puts it, so the two trails say the same
+            // thing after a sync. Without this pair the month-end question "why
+            // is this consultation on no bill" has no answer anywhere.
+            waiver is null
+                ? new Dictionary<string, object?>(2)
+                {
+                    ["patient_id"] = request.PatientId,
+                    ["type"] = request.Type,
+                }
+                : new Dictionary<string, object?>(6)
+                {
+                    ["patient_id"] = request.PatientId,
+                    ["type"] = request.Type,
+                    ["consultation_waived"] = true,
+                    ["waiver_reason"] = "consultation.grace_window",
+                    ["paid_on_visit"] = waiver.VisitNo,
+                    ["paid_days_ago"] = waiver.DaysAgo,
+                },
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         var created = await ReadAsync(id, cancellationToken).ConfigureAwait(false);

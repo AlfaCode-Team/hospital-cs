@@ -83,6 +83,31 @@
   --q-closed: #767676;
   --q-cancelled: #a4262c;
 
+  /* ── THE SIDEBAR'S OWN INK, SO A SCHEME HAS SOMETHING TO RE-POINT ─────
+   *
+   * Item 13 of the 20 December change requests asked for "a solid-colour
+   * sidebar with a choice of muted professional themes". The menu until now
+   * was the WinForms white of every other panel, so there was nothing a
+   * scheme could change without rewriting the rules themselves.
+   *
+   * These eight tokens are that seam, and they default to EXACTLY the look
+   * the console has today: a deployment whose cloud sends no scheme — an
+   * older plugin, a node signed in before the setting existed — is not
+   * repainted by this file existing.
+   *
+   * They ALIAS rather than copy, so dark mode still reaches them: the four
+   * tokens below are resolved where they are used, not here, and a dark
+   * `--window` is therefore a dark sidebar without a second dark block.
+   */
+  --side-bg: var(--window);
+  --side-ink: var(--ink);
+  --side-ink-muted: var(--ink-faint);
+  --side-ink-active: var(--ink);
+  --side-line: var(--border);
+  --side-hover: var(--control-hover);
+  --side-active: var(--control-press);
+  --side-rule: var(--accent);
+
   /* SQUARE. WinForms draws rectangles; the token stays so any rule still
      asking for a radius gets nothing. */
   --radius: 0;
@@ -194,6 +219,87 @@
   --q-pharmacy: #6ccb5f;
   --q-closed: #a8a8a8;
   --q-cancelled: #ff99a4;
+}
+
+/* ── THE HOSPITAL'S OWN COLOUR ─────────────────────────────────────────────
+ *
+ * Item 13: "Solid-colour sidebar with a choice of muted professional themes (a
+ * deep red or maroon, blue, green), not bright colours."
+ *
+ * THE VALUES ARE THE CLOUD'S, TRANSCRIBED. They are the same four blocks as
+ * `frontend/src/surfaces/app/styles/index.css` on the PHP side, in the same
+ * HSL, so a hospital that picked maroon gets one maroon across the web console
+ * and every branch node rather than two that nearly match. The names are the
+ * cloud's closed set — `HospitalSettings::THEMES` — and `settings.appearance
+ * .theme` is where the choice arrives, at sign-in.
+ *
+ * ── WHY data-scheme AND NOT data-theme ───────────────────────────────────
+ * The cloud writes the scheme to `data-theme` because its dark mode is a
+ * `.dark` class. This console got there first and spends `data-theme` on
+ * light/dark, which is a MACHINE setting — the night nurse's choice, kept in
+ * localStorage, and nothing the hospital should be able to overrule from the
+ * cloud. So the two live on separate attributes and compose: the hospital
+ * picks the hue, the person at the desk picks the brightness.
+ *
+ * ── THE SAME IN DARK MODE, DELIBERATELY ──────────────────────────────────
+ * These blocks are after the dark ones and set tokens the dark blocks do not
+ * touch, so a sidebar stays the hospital's colour at 3 a.m. while the content
+ * beside it goes dark. That is the point of choosing a colour: it is the
+ * hospital's identity, not the operating system's mood.
+ *
+ * ── CONTRAST, MEASURED ───────────────────────────────────────────────────
+ * Every `--side-ink` is L 88% on an L 19–24% ground (about 11:1); the muted
+ * tint is L 70% (about 6.5:1) and the section heading L 66% (about 5.6:1).
+ * All pass WCAG AA at the sizes they are drawn, the heading tightest because
+ * it is the smallest. The open row is white at 15% over the ground — a lighter
+ * BLOCK, not a brighter word; the word itself goes to pure white.
+ *
+ * No gradients, no glow, no translucency over a blur. A flat field of colour
+ * survives a cheap reception monitor and a screenshot in a WhatsApp message.
+ */
+
+:root[data-scheme="slate"] {
+  --side-bg: hsl(215 16% 24%);
+  --side-ink: hsl(215 14% 88%);
+  --side-ink-muted: hsl(215 10% 70%);
+  --side-ink-active: #ffffff;
+  --side-line: hsl(215 14% 32%);
+  --side-hover: hsl(215 15% 30%);
+  --side-active: rgba(255, 255, 255, 0.15);
+  --side-rule: #ffffff;
+}
+
+:root[data-scheme="maroon"] {
+  --side-bg: hsl(350 40% 20%);
+  --side-ink: hsl(350 22% 88%);
+  --side-ink-muted: hsl(350 14% 70%);
+  --side-ink-active: #ffffff;
+  --side-line: hsl(350 30% 29%);
+  --side-hover: hsl(350 36% 26%);
+  --side-active: rgba(255, 255, 255, 0.15);
+  --side-rule: #ffffff;
+}
+
+:root[data-scheme="blue"] {
+  --side-bg: hsl(215 42% 22%);
+  --side-ink: hsl(215 25% 88%);
+  --side-ink-muted: hsl(215 16% 70%);
+  --side-ink-active: #ffffff;
+  --side-line: hsl(215 30% 32%);
+  --side-hover: hsl(215 38% 28%);
+  --side-active: rgba(255, 255, 255, 0.15);
+  --side-rule: #ffffff;
+}
+
+:root[data-scheme="green"] {
+  --side-bg: hsl(158 34% 19%);
+  --side-ink: hsl(158 20% 88%);
+  --side-ink-muted: hsl(155 12% 70%);
+  --side-ink-active: #ffffff;
+  --side-line: hsl(158 26% 29%);
+  --side-hover: hsl(158 30% 25%);
+  --side-active: rgba(255, 255, 255, 0.15);
+  --side-rule: #ffffff;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -1306,8 +1412,9 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 }
 
 .side {
-  background: var(--window);
-  border: 1px solid var(--border);
+  background: var(--side-bg);
+  border: 1px solid var(--side-line);
+  color: var(--side-ink);
   border-left: 0;
   border-top: 0;
   padding: 6px 0 20px;
@@ -1329,7 +1436,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
     inset: 0 auto 0 0;
     width: min(282px, 86vw);
     z-index: 40;
-    border: 1px solid var(--border);
+    border: 1px solid var(--side-line);
     /* THE ONE SHADOW IN THE STYLESHEET, and it is not decoration: a drawer
        sliding over content has to read as being in front of it. WinForms draws
        the same edge on a dropped-down menu. */
@@ -1364,7 +1471,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--side-ink-muted);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -1373,10 +1480,10 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 .side-group > summary::before {
   content: "\25B8";
   font-size: 0.7em;
-  color: var(--ink-faint);
+  color: var(--side-ink-muted);
 }
 .side-group[open] > summary::before { content: "\25BE"; }
-.side-group > summary:hover { background: var(--control-hover); }
+.side-group > summary:hover { background: var(--side-hover); }
 
 .side-link {
   display: block;
@@ -1388,7 +1495,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   background: none;
   font: inherit;
   font-size: 0.92rem;
-  color: var(--ink);
+  color: var(--side-ink);
   text-align: left;
   cursor: pointer;
 }
@@ -1399,11 +1506,50 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   .side-link { min-height: var(--tap); }
 }
 
-.side-link:hover { background: var(--control-hover); }
+.side-link:hover { background: var(--side-hover); }
 .side-link[aria-current="page"] {
-  background: var(--control-press);
-  border-left-color: var(--accent);
+  background: var(--side-active);
+  border-left-color: var(--side-rule);
+  color: var(--side-ink-active);
   font-weight: 600;
+}
+
+/* The Print column of a bills, receipts, prescriptions or shifts list. Narrow
+   and never wrapped: the button is the content, and a column that grows takes
+   the width from the figures beside it. */
+.grid th.col-print,
+.grid td.col-print {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* ── THE UNREAD COUNT BESIDE ALERTS ────────────────────────────────────────
+ *
+ * Item 5 of the 20 December change requests. A filled pill rather than a bare
+ * number: a figure sitting loose at the end of a menu row reads as part of the
+ * label ("Alerts 3" is a screen called Alerts 3), and the whole point is that
+ * it is a quantity that changes.
+ *
+ * IN --danger, NOT THE ACCENT. The accent already means "this one is open" on
+ * the row beside it, and a count that borrowed it would compete with the thing
+ * it sits on. Unread work is the one thing on this menu that is asking.
+ *
+ * It keeps its own colours under every scheme, because a maroon sidebar would
+ * otherwise swallow a maroon badge — the pill is the one place on the menu
+ * that must not take the hospital's colour.
+ */
+.side-link .side-count {
+  float: right;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 5px;
+  background: #a4262c;
+  color: #ffffff;        /* 7.5:1 on that ground */
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
 }
 
 /* A screen this role may open but not write to. Not hidden — seeing that the
@@ -1411,7 +1557,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 .side-link .ro {
   float: right;
   font-size: 0.72rem;
-  color: var(--ink-faint);
+  color: var(--side-ink-muted);
   font-weight: 400;
 }
 
@@ -1423,7 +1569,7 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   border-bottom: 1px solid var(--line-soft);
   margin-bottom: 6px;
 }
-.side-head .side-title { font-size: 0.8rem; font-weight: 600; color: var(--ink-faint); text-transform: uppercase; }
+.side-head .side-title { font-size: 0.8rem; font-weight: 600; color: var(--side-ink-muted); text-transform: uppercase; }
 .side-head .btn { margin-left: auto; }
 
 @media (min-width: 860px) {

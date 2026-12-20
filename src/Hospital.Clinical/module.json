@@ -93,6 +93,26 @@
       "description": "Issue a visit slip, and record the print. The second one onwards is marked DUPLICATE."
     },
     {
+      "name": "print.receipt",
+      "handler": "PrintController@Receipt",
+      "description": "Issue a receipt for one payment, and record the print. The second one onwards is marked DUPLICATE."
+    },
+    {
+      "name": "print.invoice",
+      "handler": "PrintController@Invoice",
+      "description": "Issue an invoice for a bill - what is owed, before anything is paid. Never a receipt."
+    },
+    {
+      "name": "print.prescription",
+      "handler": "PrintController@Prescription",
+      "description": "Issue the prescription slip a patient carries to the pharmacy."
+    },
+    {
+      "name": "print.shift-summary",
+      "handler": "PrintController@ShiftSummary",
+      "description": "Reprint a till's shift summary. Every figure on it was reconciled by the cloud."
+    },
+    {
       "name": "print.waiting",
       "handler": "PrintController@Waiting",
       "description": "Documents that have been rendered and have not reached a printer yet."

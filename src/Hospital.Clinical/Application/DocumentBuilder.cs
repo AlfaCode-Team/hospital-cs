@@ -170,6 +170,353 @@ public static class DocumentBuilder
     }
 
     /// <summary>
+    /// A receipt — proof that money changed hands.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// FR-9.7, and the cloud's <c>DocumentBuilder::receipt()</c> line for line.
+    /// A patient who pays at a branch and a patient who pays at head office are
+    /// holding the same piece of paper, which is the only way a hospital can
+    /// answer a query about one of them months later.
+    /// </para>
+    /// <para>
+    /// THE BALANCE IS PRINTED WHETHER OR NOT THERE IS ONE. A receipt that simply
+    /// omits it when zero makes a patient wonder; one that says "BALANCE UGX 0"
+    /// ends the conversation. That matters more here than on the cloud, because
+    /// part payment is exactly what the branch takes all day.
+    /// </para>
+    /// <para>
+    /// THE DRAWER IS NOT KICKED HERE. <see cref="PrintableDocument.PayloadFor"/>
+    /// decides that from the printer's own settings, because a cash drawer is a
+    /// property of the till and not of the document — a receipt reprinted to a
+    /// PDF must not open a drawer in another room.
+    /// </para>
+    /// </remarks>
+    public static PrintableDocument Receipt(
+        HospitalSettings settings,
+        PaymentDocument payment,
+        int copy,
+        string branchCode,
+        string printedAt,
+        string printedBy,
+        int width = EscPos.Roll80Width)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+
+        var bill = payment.Bill;
+        var printer = EscPos.Begin(width);
+
+        Header(printer, settings);
+
+        printer.Align("center").Line("RECEIPT").Align("left");
+
+        Duplicate(printer, copy);
+
+        printer.Feed();
+        printer.Pair("Receipt", payment.ReceiptNo);
+        printer.Pair("Date", Readable(payment.PaidAt));
+
+        if (!string.IsNullOrWhiteSpace(bill.PatientName))
+        {
+            printer.Pair("Patient", bill.PatientName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bill.PatientNo))
+        {
+            printer.Pair("Patient no.", bill.PatientNo);
+        }
+
+        printer.Pair("Bill", bill.BillNo);
+        printer.Rule();
+
+        Lines(printer, bill);
+
+        printer.Rule();
+        printer.Bold(true).Pair("TOTAL", Money(bill.Total)).Bold(false);
+        printer.Pair("Paid now", Money(payment.Amount));
+
+        // CASH AND CHANGE ONLY WHERE THERE WAS ANY. A transfer has no tendered
+        // amount, and "Change UGX 0" on a mobile-money receipt invites the
+        // question of where the change went.
+        if (payment.Tendered is int tendered)
+        {
+            printer.Pair("Cash", Money(tendered));
+            printer.Pair("Change", Money(payment.ChangeGiven ?? 0));
+        }
+
+        printer.Pair("Paid to date", Money(bill.Paid));
+        printer.Bold(true).Pair("BALANCE", Money(bill.Balance)).Bold(false);
+
+        printer.Rule();
+        Footer(printer, branchCode, printedAt, printedBy);
+
+        if (settings.Footer.Length > 0)
+        {
+            printer.Feed();
+            printer.Align("center").Line(settings.Footer).Align("left");
+        }
+
+        printer.Cut();
+
+        return Finish(printer, PrintService.Receipt, payment.Id, copy);
+    }
+
+    /// <summary>
+    /// An invoice — what is owed, before anything is paid.
+    /// </summary>
+    /// <remarks>
+    /// THE DIFFERENCE FROM A RECEIPT IS NOT COSMETIC, and the cloud says so in
+    /// the same words: an invoice carries no receipt number, because nothing has
+    /// been paid. A document that looked like a receipt but recorded no payment
+    /// would be a patient holding proof of a payment they never made — so this
+    /// one ends by saying, in as many words, that it is not a receipt.
+    /// </remarks>
+    public static PrintableDocument Invoice(
+        HospitalSettings settings,
+        BillDocument bill,
+        int copy,
+        string branchCode,
+        string printedAt,
+        string printedBy,
+        int width = EscPos.Roll80Width)
+    {
+        ArgumentNullException.ThrowIfNull(bill);
+
+        var printer = EscPos.Begin(width);
+
+        Header(printer, settings);
+
+        printer.Align("center").Bold(true).Line("INVOICE").Bold(false).Align("left");
+
+        // PRN-4 APPLIES HERE FOR A SHARPER REASON THAN ON A RECEIPT: two copies
+        // of one invoice in a payer's hands is two claims, unless one of them
+        // says it is a copy.
+        Duplicate(printer, copy);
+
+        printer.Feed();
+        printer.Pair("Bill", bill.BillNo);
+        printer.Pair("Date", Readable(bill.CreatedAt));
+
+        if (!string.IsNullOrWhiteSpace(bill.PatientName))
+        {
+            printer.Pair("Patient", bill.PatientName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bill.PatientNo))
+        {
+            printer.Pair("Patient no.", bill.PatientNo);
+        }
+
+        printer.Rule();
+
+        Lines(printer, bill);
+
+        printer.Rule();
+        printer.Bold(true).Pair("TOTAL", Money(bill.Total)).Bold(false);
+        printer.Pair("Already paid", Money(bill.Paid));
+        printer.Bold(true).Pair("DUE", Money(bill.Balance)).Bold(false);
+
+        printer.Rule();
+        Footer(printer, branchCode, printedAt, printedBy);
+
+        printer.Feed();
+        printer.Align("center").Line("This is not a receipt.").Align("left");
+        printer.Cut();
+
+        return Finish(printer, PrintService.Invoice, bill.Id, copy);
+    }
+
+    /// <summary>
+    /// A prescription slip — what the patient carries to the pharmacy.
+    /// </summary>
+    /// <remarks>
+    /// THE MEDICINE'S NAME IS BOLD AND ALONE ON ITS LINE, with the dose indented
+    /// under it. A pharmacist reads down a column of names looking for one; a
+    /// name buried mid-line between a dose and a duration is the layout that
+    /// produces the wrong box.
+    /// </remarks>
+    public static PrintableDocument Prescription(
+        HospitalSettings settings,
+        PrescriptionDocument prescription,
+        int copy,
+        string branchCode,
+        string printedAt,
+        string printedBy,
+        int width = EscPos.Roll80Width)
+    {
+        ArgumentNullException.ThrowIfNull(prescription);
+
+        var printer = EscPos.Begin(width);
+
+        Header(printer, settings);
+
+        printer.Align("center").Bold(true).Line("PRESCRIPTION").Bold(false).Align("left");
+
+        Duplicate(printer, copy);
+
+        printer.Feed();
+        printer.Pair("Patient", prescription.PatientName ?? "");
+
+        if (!string.IsNullOrWhiteSpace(prescription.PatientNo))
+        {
+            printer.Pair("Patient no.", prescription.PatientNo);
+        }
+
+        printer.Pair("Date", Readable(prescription.PrescribedAt));
+        printer.Pair("Doctor", prescription.Doctor ?? "-");
+        printer.Rule();
+
+        if (prescription.Items.Count == 0)
+        {
+            // A SLIP WITH NO MEDICINES ON IT SAYS SO. Printing a header, a rule
+            // and then nothing reads as a printer that ran out of paper, and a
+            // patient sent to the pharmacy with it waits there for nothing.
+            printer.Line("No medicines on this prescription.");
+        }
+
+        foreach (var item in prescription.Items)
+        {
+            printer.Bold(true).Line(item.MedicineName).Bold(false);
+            printer.Line(string.Format(
+                CultureInfo.InvariantCulture,
+                "    {0}  {1}  for {2}   (qty {3})",
+                Blank(item.Dose, "-"),
+                Blank(item.Frequency, "-"),
+                Blank(item.Duration, "-"),
+                item.Quantity));
+        }
+
+        printer.Rule();
+        Footer(printer, branchCode, printedAt, printedBy);
+        printer.Feed();
+        printer.Cut();
+
+        return Finish(printer, PrintService.Prescription, prescription.Id, copy);
+    }
+
+    /// <summary>
+    /// A shift summary — expected cash against counted cash, and the difference.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// PRN-3, and 3.3's "expected cash against counted cash and the difference".
+    /// Every figure is one the CLOUD worked out: this node has no till lifecycle
+    /// and cannot open, close or reconcile a shift, so the summary is a reprint
+    /// at the drawer rather than a reconciliation performed here.
+    /// </para>
+    /// <para>
+    /// THE DIFFERENCE IS SIGNED AND NEVER ROUNDED AWAY. A surplus is as much a
+    /// discrepancy as a shortfall, and a float that is quietly wrong every day
+    /// stays quietly wrong until somebody prints this.
+    /// </para>
+    /// <para>
+    /// AN OPEN SHIFT PRINTS WHAT IS EXPECTED AND STOPS. There is no counted
+    /// figure until somebody has counted, and a zero in that line would read as
+    /// an empty drawer.
+    /// </para>
+    /// </remarks>
+    public static PrintableDocument ShiftSummary(
+        HospitalSettings settings,
+        ShiftDocument shift,
+        int copy,
+        string branchCode,
+        string printedAt,
+        string printedBy,
+        int width = EscPos.Roll80Width)
+    {
+        ArgumentNullException.ThrowIfNull(shift);
+
+        var printer = EscPos.Begin(width);
+
+        Header(printer, settings);
+
+        printer.Align("center").Bold(true).Line("SHIFT SUMMARY").Bold(false).Align("left");
+
+        Duplicate(printer, copy);
+
+        printer.Feed();
+        printer.Pair("Cashier", shift.Cashier ?? "-");
+        printer.Pair("Shift", Sentence(shift.ShiftType));
+        printer.Pair("Business date", shift.BusinessDate);
+        printer.Pair("Opened", Readable(shift.OpenedAt));
+        printer.Pair("Closed", Readable(shift.ClosedAt));
+        printer.Rule();
+
+        printer.Pair("Payments taken", shift.Payments.ToString(CultureInfo.InvariantCulture));
+        printer.Pair("Cash received", Money(shift.Received));
+        printer.Rule();
+
+        printer.Pair("Opening float", Money(shift.OpeningFloat));
+
+        if (shift.ExpectedCash is int expected)
+        {
+            printer.Bold(true).Pair("EXPECTED", Money(expected)).Bold(false);
+        }
+
+        if (shift.CountedCash is int counted)
+        {
+            printer.Pair("Counted", Money(counted));
+
+            var difference = shift.Difference ?? (counted - (shift.ExpectedCash ?? 0));
+
+            printer.Bold(true).Pair(
+                difference == 0 ? "BALANCED" : difference > 0 ? "OVER BY" : "SHORT BY",
+                Money(Math.Abs(difference))).Bold(false);
+        }
+        else
+        {
+            printer.Line("Not yet counted - this till is still open.");
+        }
+
+        printer.Rule();
+        Footer(printer, branchCode, printedAt, printedBy);
+
+        printer.Feed(2);
+        printer.Line("Cashier signature: ..............................");
+        printer.Feed();
+        printer.Line("Checked by: .....................................");
+        printer.Cut();
+
+        return Finish(printer, PrintService.ShiftSummary, shift.Id, copy);
+    }
+
+    /// <summary>The priced lines of a bill, or a word saying there are none.</summary>
+    private static void Lines(EscPos printer, BillDocument bill)
+    {
+        if (bill.Items.Count == 0)
+        {
+            // A BILL WITH NO LINES IS A REAL STATE, not a fault: a visit opened
+            // and nothing charged yet. Saying so is what stops a cashier
+            // hunting for a printer fault that is not there.
+            printer.Line("No charges on this bill.");
+
+            return;
+        }
+
+        foreach (var item in bill.Items)
+        {
+            printer.Item(item.Description, item.Quantity, Money(item.LineTotal));
+        }
+    }
+
+    /// <summary>
+    /// Minor units as money reads on paper.
+    /// </summary>
+    /// <remarks>
+    /// THE CLOUD'S <c>Money::format()</c>, CHARACTER FOR CHARACTER: "UGX" and
+    /// then the whole number with thousands separated by commas and no decimal
+    /// part at all. A branch receipt that formatted its own way would be
+    /// noticeably not the hospital's receipt, and the amounts on the two would
+    /// have to be compared digit by digit rather than read.
+    ///
+    /// INVARIANT CULTURE, DELIBERATELY. The machine's locale decides where a
+    /// comma goes otherwise, so one reception desk would print 50,000 and
+    /// another 50.000 for the same money.
+    /// </remarks>
+    private static string Money(int minor) =>
+        "UGX " + minor.ToString("#,##0", CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// A page that proves a printer works.
     /// </summary>
     /// <remarks>

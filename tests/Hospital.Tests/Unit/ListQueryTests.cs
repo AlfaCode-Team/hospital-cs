@@ -525,6 +525,238 @@ public static class ListQueryTests
             Assert.NotNull(why);
             Assert.Contains(why!, "cloud");
         });
+
+        /*
+         * ONE WORD ON THE LAB ROW, AND THE FIVE THINGS IT CAN SAY. The cloud
+         * answers this with `ReleaseGate`, a domain service three services call.
+         * This node has no caller for such a class — `lab.results` and
+         * `prescription.dispense` are both refused here — so the rule lives
+         * where its only reader is, in the screen's own query, and these tests
+         * are the thing that keeps the two readings the same.
+         *
+         * `unknown` is the one that matters most and is easiest to get wrong:
+         * no live bill is NOT "unpaid". Saying unpaid would hold up a test
+         * nobody was ever going to be charged for, and saying paid would send
+         * an attendant to work on an unbilled sample.
+         */
+        tests.Add("screens", "the lab row says in one word whether the test has been paid for", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await PatientAsync(fixture, "p1", "P-1", "Achen Grace", "0700000001");
+
+            await LabWorkAsync(fixture, "none", bill: null);
+            await LabWorkAsync(fixture, "settled", bill: (total: 20_000, paid: 20_000, balance: 0, released: null));
+            await LabWorkAsync(fixture, "waived", bill: (total: 20_000, paid: 0, balance: 20_000, released: Ts));
+            await LabWorkAsync(fixture, "owing", bill: (total: 20_000, paid: 5_000, balance: 15_000, released: null));
+
+            var view = await service.ListAsync(
+                new ListQuery { Screen = "lab", Size = 50 },
+                Caller.System);
+
+            Assert.Equal("unknown", Text(Row(view, "test_name", "Test none"), "feeState"));
+            Assert.Equal("paid", Text(Row(view, "test_name", "Test settled"), "feeState"));
+            Assert.Equal("approved", Text(Row(view, "test_name", "Test waived"), "feeState"));
+
+            // The default policy is 100 per cent, which is exactly the old rule:
+            // a quarter paid releases nothing.
+            Assert.Equal("unpaid", Text(Row(view, "test_name", "Test owing"), "feeState"));
+        });
+
+        /*
+         * THE DEPOSIT POLICY, WHICH IS THE WHOLE REASON THE WORD HAS FIVE
+         * VALUES. A hospital taking "half now, half later" sets 50 and the same
+         * half-paid bill that reads `unpaid` above reads `deposit` here. The
+         * setting arrives from the cloud like every other row in
+         * `hms_settings`; nothing on the branch machine sets it.
+         */
+        tests.Add("screens", "a deposit policy releases a part-paid test, and rounds the deposit up", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await PatientAsync(fixture, "p1", "P-1", "Achen Grace", "0700000001");
+            await SettingAsync(fixture, "billing.deposit_release_percent", "50");
+
+            await LabWorkAsync(fixture, "half", bill: (total: 20_000, paid: 10_000, balance: 10_000, released: null));
+            await LabWorkAsync(fixture, "quarter", bill: (total: 20_000, paid: 5_000, balance: 15_000, released: null));
+
+            // Half of 999 is 500, not 499. A hospital asking for "at least half"
+            // means 500, and a rounding that releases a bill one shilling short
+            // is a rounding somebody will find.
+            await LabWorkAsync(fixture, "short", bill: (total: 999, paid: 499, balance: 500, released: null));
+            await LabWorkAsync(fixture, "exact", bill: (total: 999, paid: 500, balance: 499, released: null));
+
+            var view = await service.ListAsync(
+                new ListQuery { Screen = "lab", Size = 50 },
+                Caller.System);
+
+            Assert.Equal("deposit", Text(Row(view, "test_name", "Test half"), "feeState"));
+            Assert.Equal("unpaid", Text(Row(view, "test_name", "Test quarter"), "feeState"));
+            Assert.Equal("unpaid", Text(Row(view, "test_name", "Test short"), "feeState"));
+            Assert.Equal("deposit", Text(Row(view, "test_name", "Test exact"), "feeState"));
+        });
+
+        /*
+         * A SETTING NOBODY CAN READ AS A NUMBER IS NOT A POLICY OF ZERO. An
+         * empty `setting_value` casts to 0 in SQLite, and a zero policy releases
+         * every bill in the building — so the query refuses to read a value
+         * that does not start like a number and falls back to 100, which is
+         * what the cloud's settings reader does with the same row.
+         */
+        tests.Add("screens", "an unreadable deposit setting falls back to the whole bill", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await PatientAsync(fixture, "p1", "P-1", "Achen Grace", "0700000001");
+            await SettingAsync(fixture, "billing.deposit_release_percent", "");
+
+            await LabWorkAsync(fixture, "half", bill: (total: 20_000, paid: 10_000, balance: 10_000, released: null));
+
+            var view = await service.ListAsync(
+                new ListQuery { Screen = "lab", Size = 50 },
+                Caller.System);
+
+            Assert.Equal("unpaid", Text(Row(view, "test_name", "Test half"), "feeState"));
+        });
+
+        /*
+         * THE POLICY IS SET ONCE FOR THE WHOLE HOSPITAL, AND A BRANCH MAY DIFFER.
+         * `hms_settings` carries both layers and the branch's own row wins — the
+         * same narrowing the cloud's settings loader does, and the reason this
+         * query asks `SettingsRepository` for the number instead of digging it
+         * out of the table itself.
+         */
+        tests.Add("screens", "the hospital-wide deposit policy reaches a branch, and the branch's own beats it", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await PatientAsync(fixture, "p1", "P-1", "Achen Grace", "0700000001");
+            await SettingAsync(fixture, "billing.deposit_release_percent", "50", hospitalWide: true);
+
+            await LabWorkAsync(fixture, "half", bill: (total: 20_000, paid: 10_000, balance: 10_000, released: null));
+
+            Assert.Equal("deposit", Text(Row(
+                await service.ListAsync(new ListQuery { Screen = "lab", Size = 50 }, Caller.System),
+                "test_name", "Test half"), "feeState"));
+
+            // This branch takes the whole fee up front, whatever the rest of the
+            // hospital does.
+            await SettingAsync(fixture, "billing.deposit_release_percent", "100");
+
+            Assert.Equal("unpaid", Text(Row(
+                await service.ListAsync(new ListQuery { Screen = "lab", Size = 50 }, Caller.System),
+                "test_name", "Test half"), "feeState"));
+        });
+
+        /*
+         * THE LATEST VISIT THAT HAD A DOCTOR, NOT THE LATEST VISIT. A patient
+         * seen by Dr Okello on Monday and sent to the laboratory on Tuesday with
+         * nobody assigned is still Dr Okello's patient as far as the grid is
+         * concerned, and a reception desk looking for "who is seeing this
+         * person" would read an empty cell as nobody. The cloud picks the same
+         * visit for the same reason.
+         */
+        tests.Add("screens", "a cashier finds a bill by its number, the patient, or the visit number", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await PatientAsync(fixture, "p1", "P-0001", "Amina Nakato", "0700000001");
+            await VisitAsync(fixture, "va", "p1", Ts, null);
+            await VisitAsync(fixture, "vb", "p1", Ts, null);
+
+            await fixture.SeedAsync(
+                "hms_bills", "b1", 1, Ts,
+                ("bill_no", "DM-B000004"), ("visit_id", "va"), ("patient_id", "p1"),
+                ("patient_name", "Amina Nakato"), ("total", 50000), ("paid", 0), ("balance", 50000));
+
+            await fixture.SeedAsync(
+                "hms_bills", "b2", 1, Ts,
+                ("bill_no", "DM-B000005"), ("visit_id", "vb"), ("patient_id", "p1"),
+                ("patient_name", "Amina Nakato"), ("total", 20000), ("paid", 0), ("balance", 20000));
+
+            // ── THE THREE THE CASHIER ACTUALLY TYPES ────────────────────────
+            //
+            // The VISIT NUMBER is the one that needed building: `hms_bills`
+            // holds `visit_id`, a uuid nobody reads out, and the number is on
+            // the visit. Item 9 of the 20 December requests was answered "no"
+            // on the cloud for the same reason — the filter bar wanted uuids.
+            var byBill = await service.ListAsync(new ListQuery { Screen = "bills", Q = "DM-B000004" }, Caller.System);
+            Assert.Equal(1, byBill.Rows.Count, "a bill number matched the wrong number of bills.");
+
+            var byVisit = await service.ListAsync(new ListQuery { Screen = "bills", Q = "V-vb" }, Caller.System);
+            Assert.Equal(1, byVisit.Rows.Count, "a visit number did not find the bill raised on that visit.");
+            Assert.Equal("DM-B000005", Text(byVisit.Rows[0], "bill_no"),
+                "a visit number found a bill, but not the one on that visit.");
+
+            var byPatient = await service.ListAsync(new ListQuery { Screen = "bills", Q = "Nakato" }, Caller.System);
+            Assert.Equal(2, byPatient.Rows.Count, "a patient's name did not find both of her bills.");
+
+            // AND A TERM THAT MATCHES NOTHING FINDS NOTHING. A search that
+            // silently falls back to every row reads exactly like one that
+            // matched, which is how a cashier takes payment on the wrong bill.
+            var none = await service.ListAsync(new ListQuery { Screen = "bills", Q = "Zzz-nobody" }, Caller.System);
+            Assert.Equal(0, none.Rows.Count, "a term that matches nothing returned rows.");
+        });
+
+        tests.Add("screens", "the patients grid names the doctor of the latest visit that had one", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await UserAsync(fixture, "d1", "okello", "Dr Okello");
+            await PatientAsync(fixture, "p1", "P-1", "Achen Grace", "0700000001");
+            await PatientAsync(fixture, "p2", "P-2", "Byamugisha Paul", "0700000002");
+
+            await VisitAsync(fixture, "v1", "p1", "2026-12-14T08:00:00Z", doctor: "d1");
+            await VisitAsync(fixture, "v2", "p1", "2026-12-15T08:00:00Z", doctor: null);
+
+            // Somebody else's visit, to catch a subquery that forgot the patient.
+            await VisitAsync(fixture, "v3", "p2", "2026-12-16T08:00:00Z", doctor: "d1");
+
+            var view = await service.ListAsync(
+                new ListQuery { Screen = "patients", Size = 50 },
+                Caller.System);
+
+            Assert.Equal("Dr Okello", Text(Row(view, "patient_no", "P-1"), "doctor_name"));
+            Assert.Equal("Dr Okello", Text(Row(view, "patient_no", "P-2"), "doctor_name"));
+        });
+
+        /*
+         * A PATIENT NOBODY HAS SEEN YET HAS NO DOCTOR, AND THE CELL IS EMPTY
+         * RATHER THAN A STALE NAME FROM THE ROW ABOVE.
+         */
+        tests.Add("screens", "a patient with no doctor anywhere leaves the column empty", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            await UserAsync(fixture, "d1", "okello", "Dr Okello");
+            await PatientAsync(fixture, "p1", "P-1", "Achen Grace", "0700000001");
+            await PatientAsync(fixture, "p2", "P-2", "Byamugisha Paul", "0700000002");
+
+            await VisitAsync(fixture, "v1", "p1", "2026-12-14T08:00:00Z", doctor: "d1");
+            await VisitAsync(fixture, "v2", "p2", "2026-12-15T08:00:00Z", doctor: null);
+
+            Assert.Equal("Dr Okello", Text(Row(
+                await service.ListAsync(new ListQuery { Screen = "patients", Size = 50 }, Caller.System),
+                "patient_no", "P-1"), "doctor_name"));
+
+            Assert.Null(Text(Row(
+                await service.ListAsync(new ListQuery { Screen = "patients", Size = 50 }, Caller.System),
+                "patient_no", "P-2"), "doctor_name"));
+        });
     }
 
     private static readonly Caller Cashier = new()
@@ -577,6 +809,63 @@ public static class ListQueryTests
             "hms_messages", id, 1, Ts,
             ("from_user_id", from), ("from_name", "someone"),
             ("subject", subject), ("body", subject), ("sent_at", Ts));
+
+    private static Task VisitAsync(Fixture fixture, string id, string patient, string at, string? doctor) =>
+        fixture.SeedAsync(
+            "hms_visits", id, 1, at,
+            ("visit_no", "V-" + id), ("patient_id", patient), ("type", "opd"),
+            ("doctor_id", doctor), ("status", "open"), ("created_at", at));
+
+    /// <summary>
+    /// A lab order, its visit, and optionally the bill that visit is carrying.
+    /// </summary>
+    /// <remarks>
+    /// A null bill is the `unknown` case and is seeded by seeding nothing: the
+    /// query reaches the bill through the visit, so the absence has to be a
+    /// real absence rather than a bill with zeroes in it.
+    /// </remarks>
+    private static async Task LabWorkAsync(
+        Fixture fixture,
+        string key,
+        (int total, int paid, int balance, string? released)? bill)
+    {
+        await fixture.SeedAsync(
+            "hms_visits", "v-" + key, 1, Ts,
+            ("visit_no", "V-" + key), ("patient_id", "p1"), ("type", "opd"), ("status", "open"));
+
+        await fixture.SeedAsync(
+            "hms_lab_orders", "o-" + key, 1, Ts,
+            ("order_no", "LAB-" + key), ("visit_id", "v-" + key), ("patient_id", "p1"),
+            ("lab_test_id", "t1"), ("test_name", "Test " + key),
+            ("status", "ordered"), ("ordered_at", Ts));
+
+        if (bill is null)
+        {
+            return;
+        }
+
+        await fixture.SeedAsync(
+            "hms_bills", "b-" + key, 1, Ts,
+            ("bill_no", "BILL-" + key), ("visit_id", "v-" + key), ("patient_id", "p1"),
+            ("patient_name", "Achen Grace"), ("total", bill.Value.total), ("paid", bill.Value.paid),
+            ("balance", bill.Value.balance), ("status", "open"), ("released_at", bill.Value.released));
+    }
+
+    /// <summary>
+    /// A settings row, either this branch's own or the hospital-wide one.
+    /// </summary>
+    /// <remarks>
+    /// A NULL `branch_id` IS THE HOSPITAL-WIDE ROW and is the one a real
+    /// deployment almost always has: the owner sets a deposit policy once, in
+    /// the cloud, for every branch. A reader that only looked for this branch's
+    /// own row would find nothing and fall back to the default on every node in
+    /// the hospital — which is why there is a test for each layer.
+    /// </remarks>
+    private static Task SettingAsync(Fixture fixture, string key, string? value, bool hospitalWide = false) =>
+        fixture.SeedAsync(
+            "hms_settings", "s-" + key + (hospitalWide ? "-all" : ""), 1, Ts,
+            ("setting_key", key), ("setting_value", value),
+            ("branch_id", hospitalWide ? null : fixture.BranchId));
 
     private static IReadOnlyDictionary<string, object?> Row(ListView view, string column, string value) =>
         view.Rows.SingleOrDefault(r => string.Equals(Text(r, column), value, StringComparison.Ordinal))

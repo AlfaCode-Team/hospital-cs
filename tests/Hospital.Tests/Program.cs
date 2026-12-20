@@ -21,6 +21,7 @@ PermissionTests.Register(registry);
 BindingTests.Register(registry);
 MaintenanceTests.Register(registry);
 PrintTests.Register(registry);
+BillingDocumentTests.Register(registry);
 PrintingTests.Register(registry);
 RoutingTests.Register(registry);
 TriageTests.Register(registry);
