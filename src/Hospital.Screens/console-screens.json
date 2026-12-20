@@ -1053,6 +1053,180 @@
      "expr": "coalesce((select sum(l.debit - l.credit) from hms_journal_lines l where l.account_id = {t}.id and l.is_voided = 0), 0) + coalesce({t}.opening_balance, 0)"
     }
    }
+  },
+  "beds": {
+   "table": "hms_beds",
+   "order": "bed_no asc",
+   "search": [
+    "bed_no",
+    "notes"
+   ],
+   "columns": {
+    "ward_name": {
+     "join": {
+      "via": "ward_id",
+      "table": "hms_wards",
+      "column": "name"
+     }
+    },
+    "patient_name": {
+     "expr": "(select p.full_name from hms_bed_assignments ba join hms_admissions a on a.id = ba.admission_id and a.is_voided = 0 join hms_patients p on p.id = a.patient_id where ba.bed_id = {t}.id and ba.to_at is null and ba.is_voided = 0 limit 1)"
+    }
+   }
+  },
+  "packages-held": {
+   "table": "hms_patient_packages",
+   "order": "purchased_at desc",
+   "search": [
+    "package_name"
+   ],
+   "columns": {
+    "patient_name": {
+     "join": {
+      "via": "patient_id",
+      "table": "hms_patients",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "shifts": {
+   "table": "hms_shifts",
+   "order": "opened_at desc",
+   "where": "{t}.closed_at is not null",
+   "search": [
+    "shift_type",
+    "close_note"
+   ],
+   "columns": {
+    "user_name": {
+     "join": {
+      "via": "user_id",
+      "table": "hms_users",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "outbox": {
+   "table": "hms_messages",
+   "order": "sent_at desc",
+   "where": "{t}.from_user_id = :user",
+   "search": [
+    "subject",
+    "body"
+   ]
+  },
+  "notifications": {
+   "table": "hms_notifications",
+   "order": "created_at desc",
+   "where": "{t}.read_at is null and ({t}.audience_user_id = :user or ({t}.audience_role is not null and exists (select 1 from hms_user_roles ur where ur.user_id = :user and ur.role = {t}.audience_role and ur.is_voided = 0)))",
+   "search": [
+    "title",
+    "body"
+   ]
+  },
+  "sms-due": {
+   "table": "hms_sms_messages",
+   "order": "queued_at asc",
+   "where": "{t}.status = 'queued'",
+   "search": [
+    "to_phone",
+    "body"
+   ]
+  },
+  "rota": {
+   "table": "hms_staff_schedules",
+   "order": "weekday asc",
+   "search": [
+    "department",
+    "notes"
+   ],
+   "columns": {
+    "staff_name": {
+     "join": {
+      "via": "user_id",
+      "table": "hms_users",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "leave": {
+   "table": "hms_leave_requests",
+   "order": "from_date desc",
+   "search": [
+    "leave_type",
+    "reason"
+   ],
+   "columns": {
+    "staff_name": {
+     "join": {
+      "via": "user_id",
+      "table": "hms_users",
+      "column": "full_name"
+     }
+    }
+   }
+  },
+  "assets-due": {
+   "table": "hms_assets",
+   "order": "next_service_on asc",
+   "where": "{t}.next_service_on is not null",
+   "search": [
+    "name",
+    "asset_no",
+    "serial_no",
+    "location"
+   ]
+  },
+  "dhis2-sources": {
+   "table": "hms_dhis2_elements",
+   "order": "label asc",
+   "search": [
+    "label",
+    "source_key"
+   ],
+   "columns": {
+    "key": {
+     "alias": "source_key"
+    }
+   }
+  },
+  "duplicates": {
+   "table": "hms_patients",
+   "order": "full_name asc",
+   "search": [
+    "full_name",
+    "phone",
+    "patient_no"
+   ],
+   "where": "{t}.merged_into_id is null and exists (select 1 from hms_patients d where d.id <> {t}.id and d.branch_id = {t}.branch_id and d.is_voided = 0 and d.merged_into_id is null and ((coalesce({t}.phone, '') <> '' and d.phone = {t}.phone) or lower(trim(d.full_name)) = lower(trim({t}.full_name))))",
+   "columns": {
+    "matched_on": {
+     "expr": "case when exists (select 1 from hms_patients d where d.id <> {t}.id and d.branch_id = {t}.branch_id and d.is_voided = 0 and d.merged_into_id is null and coalesce({t}.phone, '') <> '' and d.phone = {t}.phone and lower(trim(d.full_name)) = lower(trim({t}.full_name))) then 'Name and phone' when exists (select 1 from hms_patients d where d.id <> {t}.id and d.branch_id = {t}.branch_id and d.is_voided = 0 and d.merged_into_id is null and coalesce({t}.phone, '') <> '' and d.phone = {t}.phone) then 'Phone' else 'Name' end"
+    }
+   }
+  },
+  "referral-partners": {
+   "table": "hms_referrals",
+   "group": "facility_name",
+   "order": "facility_name asc",
+   "search": [
+    "facility_name",
+    "speciality"
+   ],
+   "columns": {
+    "sent": {
+     "expr": "sum(case when {t}.direction = 'out' then 1 else 0 end)"
+    },
+    "received": {
+     "expr": "sum(case when {t}.direction = 'in' then 1 else 0 end)"
+    },
+    "total": {
+     "expr": "count(*)"
+    }
+   }
   }
  },
  "details": {
@@ -1259,6 +1433,11 @@
    "table": "hms_bills",
    "parent": "visit_id",
    "order": "created_at desc"
+  },
+  "packages-held.usage": {
+   "table": "hms_patient_package_usage",
+   "parent": "patient_package_id",
+   "order": "used_at desc"
   }
  }
 }

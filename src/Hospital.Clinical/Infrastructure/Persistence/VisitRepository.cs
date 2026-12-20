@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Ports;
@@ -189,6 +190,7 @@ public sealed class VisitRepository
         OpenVisitRequest request,
         string status,
         WriteStamp stamp,
+        long consultationFee = 0,
         CancellationToken cancellationToken = default)
     {
         var values = stamp.InsertColumns();
@@ -200,6 +202,16 @@ public sealed class VisitRepository
         values["status"] = status;
         values["doctor_id"] = string.IsNullOrWhiteSpace(request.DoctorId) ? null : request.DoctorId;
         values["complaint"] = string.IsNullOrWhiteSpace(request.Complaint) ? null : request.Complaint!.Trim();
+
+        // THE CONSULTATION AND ITS PRICE, AND NOT THE GATE. `fee_required` is
+        // left at the column's default of 0 on anything opened here: this node
+        // cannot raise the charge, so a gate set from a branch desk would be one
+        // nobody at that desk could clear. The service and the snapshotted price
+        // still travel, so the cloud knows which consultation was given.
+        values["consultation_service_id"] =
+            string.IsNullOrWhiteSpace(request.ConsultationServiceId) ? null : request.ConsultationServiceId!.Trim();
+
+        values["consultation_fee"] = consultationFee;
 
         var columns = new List<string>(values.Keys);
         var names = string.Join(", ", columns.ConvertAll(c => "\"" + c + "\""));
@@ -394,6 +406,16 @@ public sealed class VisitRepository
             IsFinal = VisitStatus.IsFinal(status),
             DoctorId = row.Field<string>("doctor_id"),
             Complaint = row.Field<string>("complaint"),
+
+            // READ WITH Has(), LIKE THE PATIENT COLUMNS ABOVE. The queue query
+            // and the single-visit query do not select the same column list, and
+            // a row this mapper is handed may predate the three columns if it
+            // came from a node whose store has not taken the schema yet.
+            ConsultationServiceId = row.Has("consultation_service_id")
+                ? row.Field<string>("consultation_service_id")
+                : null,
+            ConsultationFee = row.Has("consultation_fee") ? Whole(row, "consultation_fee") : 0,
+            FeeRequired = row.Has("fee_required") && Whole(row, "fee_required") != 0,
             CreatedAt = row.Field<string>("created_at") ?? "",
 
             // WHEN THIS VISIT ENTERED THE QUEUE IT IS IN, which is not when the
@@ -404,6 +426,85 @@ public sealed class VisitRepository
             // before this node wrote an opening log row.
             EnteredAt = row.Has("entered_at") ? row.Field<string>("entered_at") : null,
             NextStatuses = VisitStatus.NextFrom(status),
+        };
+    }
+
+    /// <summary>
+    /// What a consultation costs on this branch's price list, or null if that id
+    /// is not one.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ASKED OF THE CONSULTATIONS, NOT OF THE WHOLE CATALOGUE. That refuses two
+    /// different mistakes with one check, which is the cloud's reasoning in
+    /// <c>VisitService::open()</c>: a service id that is not a consultation at
+    /// all — the admission fee, a lab test — and one the hospital has withdrawn
+    /// from the list. Either would otherwise be snapshotted onto a visit as the
+    /// price of a consultation it was not.
+    /// </para>
+    /// <para>
+    /// LOWER(service_type), because this column is also written by the sync and
+    /// the cloud stores what reception's form sent — "Consultation" and
+    /// "consultation" are the same kind of service and must not be two.
+    /// </para>
+    /// </remarks>
+    public async Task<long?> ConsultationPriceAsync(
+        string serviceId,
+        CancellationToken cancellationToken = default)
+    {
+        var rows = await _db.QueryAsync(
+                """
+                SELECT price
+                  FROM hms_services
+                 WHERE id = :id
+                   AND LOWER(service_type) = 'consultation'
+                   AND is_active = 1
+                   AND is_voided = 0
+                """,
+                new Dictionary<string, object?>(1) { ["id"] = serviceId },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        return rows.Count == 0 ? null : Whole(rows[0], "price");
+    }
+
+    /// <summary>What this branch can see has been paid towards a visit's bill.</summary>
+    /// <remarks>
+    /// The rule and the reasoning are
+    /// <see cref="Hospital.Data.Policy.ConsultationFee.PaidTowardsAsync"/>; this
+    /// is here only because the gate's two callers reach a repository and not a
+    /// database.
+    /// </remarks>
+    public Task<long> PaidTowardsAsync(string visitId, CancellationToken cancellationToken = default) =>
+        Hospital.Data.Policy.ConsultationFee.PaidTowardsAsync(_db, visitId, cancellationToken);
+
+    /// <summary>Read a whole number out of a column, whatever shape it is in.</summary>
+    /// <remarks>
+    /// SQLITE IS DYNAMICALLY TYPED AND THIS TABLE IS ALSO WRITTEN BY THE SYNC,
+    /// which inserts whatever JSON the cloud sent — so a fee can arrive as the
+    /// string "15000" into an INTEGER column and stay a string, and
+    /// <c>Field&lt;long&gt;</c> alone would throw on a row this node did not
+    /// write itself. The same reasoning as <c>VitalsRepository.Real</c>, which
+    /// was written after exactly that happened to a weight.
+    /// </remarks>
+    private static long Whole(IDataRow row, string column)
+    {
+        var value = row[column];
+
+        return value switch
+        {
+            null or DBNull => 0,
+            long whole => whole,
+            int small => small,
+            bool flag => flag ? 1 : 0,
+            double real => (long)Math.Round(real, MidpointRounding.AwayFromZero),
+            decimal exact => (long)Math.Round(exact, MidpointRounding.AwayFromZero),
+            string text when long.TryParse(
+                text,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var parsed) => parsed,
+            _ => 0,
         };
     }
 }

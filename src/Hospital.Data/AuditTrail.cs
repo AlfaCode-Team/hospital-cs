@@ -112,6 +112,12 @@ public sealed class AuditTrail
                     return 0;
                 },
                 cancellationToken).ConfigureAwait(false);
+
+            // THE ACT IS NOW EXPLAINED. Only after the line is actually in the
+            // table: marked before the write, a failure caught below would leave
+            // the act recorded as audited and the fallback would not fire —
+            // turning rule 2's deliberately swallowed failure into a silent one.
+            WriteLedger.NoteAudit();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

@@ -46,6 +46,27 @@ public sealed record LoginRequest
 public sealed record SessionToken
 {
     public string Token { get; init; } = "";
+
+    /// <summary>
+    /// Set by a client for a request it made on its own, rather than because
+    /// somebody did something.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THE IDLE WINDOW IS MEASURED FROM THE LAST SIGN OF A PERSON. A console
+    /// polling its queue tiles every twenty seconds is a sign that a machine is
+    /// switched on, and counting it slid the window forward for ever — a
+    /// reception terminal left open all night was signed in all night, which is
+    /// the one thing the fifteen-minute timeout exists to prevent.
+    /// </para>
+    /// <para>
+    /// FALSE MEANS INTERACTIVE, DELIBERATELY. A client that has never heard of
+    /// this behaves exactly as it did before, so the failure mode of a forgotten
+    /// declaration is a session that lives too long rather than one that ends
+    /// under somebody's hands.
+    /// </para>
+    /// </remarks>
+    public bool Background { get; init; }
 }
 
 /// <summary>
@@ -210,12 +231,22 @@ public interface IAccessService
     /// <summary>
     /// Who holds this token, or null when nobody does.
     /// </summary>
+    /// <param name="slide">
+    /// Whether this request counts as a person being here. False for a poll —
+    /// see <see cref="SessionToken.Background"/>. The session still EXPIRES on
+    /// time either way, because the lookup filters on <c>expires_at</c>: a tab
+    /// polling an abandoned desk gets a 401 fifteen minutes after the last real
+    /// request rather than never.
+    /// </param>
     /// <remarks>
     /// ENTIRELY LOCAL AND ENTIRELY OFFLINE. This is the half that must keep
     /// working when the line is down, so it reads only this node's own tables and
     /// never dials out.
     /// </remarks>
-    Task<SignedInUser?> ResolveAsync(string token, CancellationToken cancellationToken = default);
+    Task<SignedInUser?> ResolveAsync(
+        string token,
+        bool slide = true,
+        CancellationToken cancellationToken = default);
 
     /// <summary>End this session. Idempotent: signing out twice is not an error.</summary>
     Task LogoutAsync(string token, CancellationToken cancellationToken = default);

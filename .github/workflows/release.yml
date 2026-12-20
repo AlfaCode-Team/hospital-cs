@@ -155,10 +155,18 @@ jobs:
           - os: ubuntu-latest
             rid: linux-arm64
             debarch: arm64
+          # ONE MACHINE FOR BOTH MAC TARGETS. Two legs each asking for
+          # macos-latest meant two draws from the scarcest queue GitHub has, and
+          # v0.1.0 lost one of them: "the job was not acquired by Runner of type
+          # hosted even after multiple attempts", with five of six packages
+          # already built and the release skipped. pkgbuild only archives a
+          # directory tree and has no opinion about the payload's architecture,
+          # so one arm64 runner builds both .pkg files. The x64 binary is
+          # cross-built here and is not exercised on Intel hardware by this
+          # workflow - it never was.
           - os: macos-latest
             rid: osx-arm64
-          - os: macos-latest
-            rid: osx-x64
+            extraRid: osx-x64
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -185,17 +193,22 @@ jobs:
             --store-password-in-clear-text \
             --configfile NuGet.config
 
-      - name: Publish ${{ matrix.rid }}
+      # EVERY PER-TARGET STEP LOOPS. Only the macOS leg sets extraRid; on the
+      # others it renders as nothing and the loop runs once, which is why the
+      # Windows and Linux legs below are untouched.
+      - name: Publish ${{ matrix.rid }} ${{ matrix.extraRid }}
         shell: bash
         run: |
           set -euo pipefail
-          dotnet publish src/Hospital.Node/Hospital.Node.csproj \
-            -c Release \
-            -r "${{ matrix.rid }}" \
-            --self-contained true \
-            -p:PublishSingleFile=true \
-            -p:Version="$VERSION" \
-            -o "./publish/${{ matrix.rid }}"
+          for rid in ${{ matrix.rid }} ${{ matrix.extraRid }}; do
+            dotnet publish src/Hospital.Node/Hospital.Node.csproj \
+              -c Release \
+              -r "$rid" \
+              --self-contained true \
+              -p:PublishSingleFile=true \
+              -p:Version="$VERSION" \
+              -o "./publish/$rid"
+          done
 
       # The settings template travels with the binary. A node started without
       # HMS_BRANCH_ID refuses to run, by design, and this is the file that says so.
@@ -203,7 +216,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cp .env.example README.md LICENSE "./publish/${{ matrix.rid }}/"
+          for rid in ${{ matrix.rid }} ${{ matrix.extraRid }}; do
+            cp .env.example README.md LICENSE "./publish/$rid/"
+          done
           mkdir -p dist
 
       # ── The archive every target gets ────────────────────────────────────
@@ -212,7 +227,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tar -C ./publish -czf "dist/hospital-node-${VERSION}-${{ matrix.rid }}.tar.gz" "${{ matrix.rid }}"
+          for rid in ${{ matrix.rid }} ${{ matrix.extraRid }}; do
+            tar -C ./publish -czf "dist/hospital-node-${VERSION}-${rid}.tar.gz" "$rid"
+          done
 
       - name: Archive (zip)
         if: runner.os == 'Windows'
@@ -265,9 +282,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash packaging/macos/build-pkg.sh "./publish/${{ matrix.rid }}" "$VERSION" dist
-          mv "dist/hkm-hospital-node-${VERSION}.pkg" "dist/hkm-hospital-node-${VERSION}-${{ matrix.rid }}.pkg"
+          for rid in ${{ matrix.rid }} ${{ matrix.extraRid }}; do
+            bash packaging/macos/build-pkg.sh "./publish/$rid" "$VERSION" dist
+            mv "dist/hkm-hospital-node-${VERSION}.pkg" "dist/hkm-hospital-node-${VERSION}-${rid}.pkg"
+          done
 
+      # NAMED FOR THE LEG, NOT FOR ONE TARGET - the macOS artefact carries both
+      # RIDs. The release job collects on `dist-*` and merges, so the name only
+      # has to be unique.
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.rid }}
@@ -325,6 +347,7 @@ jobs:
             | A clinic PC, Windows 64-bit | `HospitalNode-*-x64.msi` — installs the service, asks for the branch id, starts it |
             | Windows, no installer wanted | `hospital-node-*-win-x64.zip` |
             | Windows on ARM | `hospital-node-*-win-arm64.zip` |
+            | Just the program, nothing else | `Hospital.Node-*-win-x64.exe` — **not an installer**; see below |
             | Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` / `_arm64.deb` |
             | Any other Linux | `hospital-node-*-linux-*.tar.gz` |
             | macOS | `hkm-hospital-node-*-osx-arm64.pkg` (Apple silicon) or `-osx-x64.pkg` |
@@ -338,3 +361,12 @@ jobs:
 
             After installing, set the branch id — the node refuses to start
             without one rather than guess which hospital it belongs to.
+
+            ### `Hospital.Node-*.exe` is the program, not an installer
+
+            Double-clicking it does not install anything: it is the node itself,
+            and a node with no settings refuses to start. It will write a `.env`
+            next to itself the first time, naming every setting, and hold the
+            window open so you can read what it said. Fill in `HMS_BRANCH_ID`
+            and run it again, or use the `.msi`, which asks for the branch id
+            and registers the service for you.

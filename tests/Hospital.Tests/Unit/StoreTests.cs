@@ -183,6 +183,107 @@ public static class StoreTests
 
             Assert.Contains(error.Message, "a_table_that_is_not_there");
         });
+
+        // ── Taking a schema change onto a store that already exists ─────────
+        //
+        // THE GAP THESE CLOSE. EnsureSchemaAsync worked at object level: a table
+        // whose NAME was present was skipped whole, so a release that added a
+        // column reached new installations only and every node already in a
+        // clinic kept the old table. Nothing reported it, because SyncService
+        // trims an unknown column off an incoming row rather than rejecting it.
+        // `hms_visits` went three columns behind exactly that way.
+
+        tests.Add("store", "an existing table gains a column the schema has added", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            // Stand in for a node provisioned by an older release: drop one of
+            // the three consultation columns and re-run the schema. Dropping is
+            // something only this test does; the pass itself never drops.
+            await fixture.Database.ExecuteAsync(
+                "ALTER TABLE \"hms_visits\" DROP COLUMN \"fee_required\"");
+
+            Assert.False(
+                await HasColumnAsync(fixture, "hms_visits", "fee_required"),
+                "The arrangement failed: the column is still there.");
+
+            var created = await LocalStore.EnsureSchemaAsync(fixture.Database);
+
+            Assert.True(
+                await HasColumnAsync(fixture, "hms_visits", "fee_required"),
+                "An existing table did not gain the column the embedded schema declares.");
+
+            // AND IT IS NOT REPORTED AS A NEW DATABASE. The return value answers
+            // "did this call create the schema", which decides whether the host
+            // announces a brand new empty store to somebody who has just opened
+            // a hospital's own.
+            Assert.Equal(0, created, "Adding a column counted as creating the schema.");
+        });
+
+        tests.Add("store", "the column pass leaves existing data and extra columns alone", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            await fixture.SeedAsync(
+                "hms_visits",
+                "v-upgrade",
+                rev: 1,
+                updatedAt: "2026-12-16 08:00:00",
+                ("visit_no", "V-1"),
+                ("patient_id", "p-1"),
+                ("type", "opd"),
+                ("status", "waiting_doctor"));
+
+            // A column this build does not declare, standing in for a node that
+            // has been downgraded. Dropping it would delete a hospital's data.
+            await fixture.Database.ExecuteAsync(
+                "ALTER TABLE \"hms_visits\" ADD COLUMN \"from_a_newer_release\" TEXT");
+
+            await LocalStore.EnsureSchemaAsync(fixture.Database);
+
+            Assert.True(
+                await HasColumnAsync(fixture, "hms_visits", "from_a_newer_release"),
+                "The pass dropped a column the embedded schema does not declare.");
+
+            Assert.Equal(
+                "waiting_doctor",
+                await fixture.ValueOfAsync("hms_visits", "v-upgrade", "status"));
+
+            // The row that predates the gate reads as owing nothing, which is
+            // what was true of it — see the migration's own reasoning.
+            Assert.Equal(
+                0L,
+                await fixture.Database.ScalarAsync<long>(
+                    "SELECT fee_required FROM hms_visits WHERE id = 'v-upgrade'"));
+        });
+
+        tests.Add("store", "running the schema twice changes nothing the second time", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            // The ordinary case, and the one that runs on every single start:
+            // a complete store must produce no statements at all.
+            Assert.Equal(0, await LocalStore.EnsureSchemaAsync(fixture.Database));
+            Assert.Equal(0, await LocalStore.EnsureSchemaAsync(fixture.Database));
+        });
+    }
+
+    /// <summary>Whether a table has a column, asked of the database itself.</summary>
+    private static async Task<bool> HasColumnAsync(Fixture fixture, string table, string column)
+    {
+        var rows = await fixture.Database
+            .QueryAsync($"PRAGMA table_info(\"{table}\")")
+            .ConfigureAwait(false);
+
+        foreach (var row in rows)
+        {
+            if (string.Equals(row.Field<string>("name"), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static async Task<long> CurrentRevAsync(Fixture fixture) =>

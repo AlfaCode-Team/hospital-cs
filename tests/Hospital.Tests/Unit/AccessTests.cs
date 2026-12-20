@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Exceptions;
 using Hospital.Access.Application;
 using Hospital.Access.Api.Contracts;
 using Hospital.Access.Infrastructure;
+using Hospital.Access.Infrastructure.Controllers;
 using Hospital.Access.Infrastructure.Persistence;
 using Hospital.Data;
 using Hospital.Sync.Application;
@@ -227,6 +229,112 @@ public static class AccessTests
             // And a user who walked away is.
             fixture.Clock.Advance(TimeSpan.FromMinutes(16));
             Assert.Null(await service.ResolveAsync(result.Token));
+        });
+
+        /*
+         * THE ONE THAT MAKES THE TIMEOUT REAL.
+         *
+         * The window above slides on every resolve, which is right for a person
+         * working — and was wrong for the console, which polls its queue tiles
+         * and its sync chip every twenty seconds whether anybody is there or
+         * not. A reception terminal left open at the end of a shift was signed
+         * in until somebody closed the browser, so the fifteen-minute sign-out
+         * only ever fired on a machine that had been switched off.
+         *
+         * This runs the real poll: forty-eight ticks, twenty seconds apart,
+         * every one of them answered. The session must still end on time.
+         */
+        tests.Add("access", "polling cannot hold a session open past its window", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = Access(fixture, new FakeCloud(), idleMinutes: 15);
+
+            var result = await service.LoginAsync(
+                new LoginRequest { Username = "grace", Password = "correct-horse" });
+
+            // Fourteen minutes of it, and every tick is ANSWERED: a poll is not
+            // refused, it simply does not count.
+            for (var tick = 0; tick < 42; tick++)
+            {
+                fixture.Clock.Advance(TimeSpan.FromSeconds(20));
+
+                Assert.NotNull(await service.ResolveAsync(result.Token, slide: false));
+            }
+
+            // Two minutes more of the same, and the window has gone past.
+            for (var tick = 0; tick < 6; tick++)
+            {
+                fixture.Clock.Advance(TimeSpan.FromSeconds(20));
+
+                await service.ResolveAsync(result.Token, slide: false);
+            }
+
+            // The person who walked away is signed out, not still signed in.
+            Assert.Null(await service.ResolveAsync(result.Token, slide: false));
+            Assert.Null(await service.ResolveAsync(result.Token));
+        });
+
+        tests.Add("access", "a poll leaves the session row exactly as it found it", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = Access(fixture, new FakeCloud(), idleMinutes: 15);
+
+            var result = await service.LoginAsync(
+                new LoginRequest { Username = "grace", Password = "correct-horse" });
+
+            var before = await WindowAsync(fixture);
+
+            // Well past the one-minute touch throttle, so a slide WOULD write.
+            fixture.Clock.Advance(TimeSpan.FromMinutes(5));
+
+            Assert.NotNull(await service.ResolveAsync(result.Token, slide: false));
+            Assert.Equal(before, await WindowAsync(fixture));
+
+            // The same call without the declaration moves it, which is the half
+            // that proves the test above is measuring something.
+            Assert.NotNull(await service.ResolveAsync(result.Token));
+            Assert.True(
+                await WindowAsync(fixture) != before,
+                "an interactive request did not slide the idle window.");
+        });
+
+        /*
+         * THE HEADER IS READ WHERE THE REQUEST ARRIVES, NOT WHERE IT IS SERVED.
+         * `HospitalApi` turns `X-Hms-Activity: poll` into this flag on the
+         * payload and the controller is the only thing that acts on it, so a
+         * controller that ignored the flag would make the whole chain a no-op.
+         */
+        tests.Add("access", "a request that declares itself background does not slide", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = Access(fixture, new FakeCloud(), idleMinutes: 15);
+            var controller = new AccessController(service);
+
+            var result = await service.LoginAsync(
+                new LoginRequest { Username = "grace", Password = "correct-horse" });
+
+            var before = await WindowAsync(fixture);
+
+            fixture.Clock.Advance(TimeSpan.FromMinutes(5));
+
+            var polled = await controller.Resolve(
+                new SessionToken { Token = result.Token, Background = true },
+                CancellationToken.None);
+
+            Assert.True(polled.IsSuccess, "a poll was refused rather than answered.");
+            Assert.Equal(before, await WindowAsync(fixture));
+
+            var asked = await controller.Resolve(
+                new SessionToken { Token = result.Token },
+                CancellationToken.None);
+
+            Assert.True(asked.IsSuccess, "an interactive resolve was refused.");
+            Assert.True(
+                await WindowAsync(fixture) != before,
+                "an interactive request through the controller did not slide the window.");
         });
 
         tests.Add("access", "a user deactivated in the cloud stops resolving at once", async () =>
@@ -454,6 +562,19 @@ public static class AccessTests
             ("password_hash", PlantedHash),
             ("full_name", "Grace Nankya"),
             ("is_active", 1));
+
+    /// <summary>
+    /// The session's idle window as one string: when it was last seen, and when
+    /// it ends.
+    /// </summary>
+    /// <remarks>
+    /// Both columns, because touching writes both and a test that watched only
+    /// one would pass against a half-applied slide.
+    /// </remarks>
+    private static async Task<string> WindowAsync(Fixture fixture) =>
+        await fixture.Database.ScalarAsync<string>(
+            "SELECT COALESCE(last_seen_at, '') || '|' || COALESCE(expires_at, '') FROM hms_sessions")
+        ?? "";
 
     private static AccessService Access(
         Fixture fixture,

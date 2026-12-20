@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,9 +16,9 @@ namespace Hospital.Screens.Application;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ONE SERVICE FOR SEVENTY-SIX SCREENS, because they differ in their
-/// declaration and not in their behaviour. Writing seventy-six repositories
-/// would mean seventy-six chances to forget the branch scope, the voided filter
+/// ONE SERVICE FOR EIGHTY-EIGHT SCREENS, because they differ in their
+/// declaration and not in their behaviour. Writing eighty-eight repositories
+/// would mean eighty-eight chances to forget the branch scope, the voided filter
 /// or the permission check; here each is in exactly one place and every screen
 /// gets it.
 /// </para>
@@ -202,12 +203,13 @@ public sealed class ScreenService : IScreenService
     /// One panel's rows, where this node knows how to read them.
     /// </summary>
     /// <remarks>
-    /// FIFTEEN OF THE EIGHTEEN PANELS ARE A LIST HUNG OFF A PARENT, and they are
+    /// SIXTEEN OF THE TWENTY PANELS ARE A LIST HUNG OFF A PARENT, and they are
     /// read with the same builder a list screen uses — the same branch scope,
-    /// the same voided filter, the same derived columns. The other three (a
-    /// bill, a claim form, a lab sheet) are documents the cloud assembles across
-    /// several tables; those SAY SO, because an empty box reads as "this patient
-    /// has none" and that is a different statement entirely.
+    /// the same voided filter, the same derived columns. The other four (a bill,
+    /// a claim form, a lab sheet, and what is left on a patient's package) are
+    /// worked out in the cloud across several tables; those SAY SO, because an
+    /// empty box reads as "this patient has none" and that is a different
+    /// statement entirely.
     /// </remarks>
     private async Task<(IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows, string? Note)> PanelAsync(
         string slug,
@@ -406,6 +408,8 @@ public sealed class ScreenService : IScreenService
             throw new ScreenValidationException(errors);
         }
 
+        await GateAsync(request, cancellationToken).ConfigureAwait(false);
+
         var id = await _writer.ExecuteAsync(
                 spec,
                 plan,
@@ -418,6 +422,98 @@ public sealed class ScreenService : IScreenService
         return new WriteResult(id, spec.Success ?? "Done.");
     }
 
+
+    /// <summary>
+    /// The checks that are about the RECORD rather than about the form or the role.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// WHY THERE IS A PLACE FOR THIS AT ALL. Everything else this class refuses
+    /// is decided without looking at a row: the permission comes from the
+    /// declaration, the planner's refusals come from the schema, and the field
+    /// checks come from the form. A consultation fee is none of those — whether
+    /// this write may proceed depends on what the cashier has taken against THIS
+    /// visit — so it is asked here, after the form is known to be good and
+    /// before anything is written.
+    /// </para>
+    /// <para>
+    /// ONE ENTRY PER RULE, NAMED. A general hook would be an invitation to put
+    /// business logic in a declarative writer, which is the thing this whole
+    /// design is for not doing. Each entry is a rule the cloud also enforces,
+    /// and is a line somebody can read against it.
+    /// </para>
+    /// </remarks>
+    private async Task GateAsync(WriteRequest request, CancellationToken cancellationToken)
+    {
+        // Writing a consultation IS opening one, as far as the fee is
+        // concerned. The cloud makes exactly this point: there are two ways into
+        // a consultation — moving the visit into the queue and saving the note —
+        // and a rule that lives in one of them holds for one of them.
+        if (!string.Equals(request.Action, "visit.consultation", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Id) || !_schema.Has("hms_visits", "fee_required"))
+        {
+            return;
+        }
+
+        var rows = await _db.QueryAsync(
+                "SELECT fee_required, consultation_fee FROM hms_visits WHERE id = :id AND is_voided = 0",
+                new Dictionary<string, object?>(1) { ["id"] = request.Id },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (rows.Count == 0)
+        {
+            // NOT THIS METHOD'S REFUSAL TO MAKE. A write against a visit that is
+            // not here fails on its own foreign key, with that as the reason.
+            return;
+        }
+
+        var feeRequired = Flag(rows[0], "fee_required");
+
+        if (!feeRequired)
+        {
+            return;
+        }
+
+        var paid = await ConsultationFee
+            .PaidTowardsAsync(_db, request.Id, cancellationToken)
+            .ConfigureAwait(false);
+
+        ConsultationFee.AssertCleared(feeRequired, Amount(rows[0], "consultation_fee"), paid);
+    }
+
+    /// <summary>A 0/1 column, however the driver and the sync left it.</summary>
+    private static bool Flag(IDataRow row, string column) => Amount(row, column) != 0;
+
+    /// <summary>A whole number column, however the driver and the sync left it.</summary>
+    /// <remarks>
+    /// The sync inserts whatever JSON the cloud sent, so an integer column can
+    /// hold the string "1" on a row this node did not write itself.
+    /// </remarks>
+    private static long Amount(IDataRow row, string column)
+    {
+        var value = row[column];
+
+        return value switch
+        {
+            null or DBNull => 0,
+            long whole => whole,
+            int small => small,
+            bool flag => flag ? 1 : 0,
+            double real => (long)Math.Round(real, MidpointRounding.AwayFromZero),
+            decimal exact => (long)Math.Round(exact, MidpointRounding.AwayFromZero),
+            string text when long.TryParse(
+                text,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out var parsed) => parsed,
+            _ => 0,
+        };
+    }
 
     /// <summary>
     /// The submitted form as values a database can take.

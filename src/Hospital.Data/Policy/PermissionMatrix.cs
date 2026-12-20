@@ -56,70 +56,105 @@ public static class PermissionMatrix
         //                      radiographer midwife theatre bloodbank records
         // The eight roles of SRS 3.1, and the five the December 2026 departments
         // brought with them. A = all, C = create/edit, V = view, "" = no access.
-        ["patients"] =      ["V", "A", "A", "V", "V", "V", "V", "V",
+        //
+        // ════════════════════════════════════════════════════════════════════
+        // `owner` AND `admin` ARE 'A' ON EVERY MODULE — the clinical ones too.
+        // ════════════════════════════════════════════════════════════════════
+        //
+        // This node was 'V' for owner on 23 of these rows, and for admin on
+        // vitals, consultations and lab, until it was brought level with the
+        // cloud. PermissionMatrix.php had already changed in December 2026 and
+        // this file had not, so for a while the same person was refused here and
+        // allowed there — which is the one way a permission matrix can be worse
+        // than either answer, because nobody can predict which they will get.
+        //
+        // The cloud's reasoning, which is not repeated here beyond this: the old
+        // rule made the owner's console a gallery — 98 of 100 screens visible and
+        // 49 of 250 buttons pressable — so the person who had bought the system
+        // could not add a medicine to their own price list. A clinic whose only
+        // doctor has gone home still has to be able to close a consultation.
+        //
+        // WHAT KEEPS IT HONEST IS THE WRITE STAMP, NOT THE PERMISSION. Every row
+        // records the signed-in user who made it, so a consultation written by the
+        // owner is visibly written by the owner; and since the audit fallback
+        // landed, an act with no audit line of its own still produces one. Nothing
+        // is hidden by allowing this.
+        //
+        // The two roles are still not the same thing, and the difference is SCOPE:
+        // owner sees every branch, admin sees this one.
+        //
+        // DO NOT NARROW THESE WITHOUT CHANGING THE CLOUD FIRST. PermissionTests
+        // reads PermissionMatrix.php out of the plugin checkout and fails on the
+        // first cell that differs, which is how this drift was found.
+        // `cashier` NARROWED to C in December 2026, with the cloud: the desk
+        // registers and corrects, and merging two records or deciding who is
+        // private belongs to the records office. "Add means create but not
+        // undo." The cloud moved first; this follows it, as the note above says
+        // it must.
+        ["patients"] =      ["A", "A", "C", "V", "V", "V", "V", "V",
                              "V", "V", "V", "V", "A"],
-        ["visits"] =        ["V", "A", "A", "C", "C", "C", "C", "C",
+        ["visits"] =        ["A", "A", "A", "C", "C", "C", "C", "C",
                              "C", "C", "C", "V", "V"],
-        ["vitals"] =        ["V", "V", "V", "A", "A", "V", "", "",
+        ["vitals"] =        ["A", "A", "V", "A", "A", "V", "", "",
                              "", "A", "V", "", ""],
-        ["consultations"] = ["V", "V", "", "", "V", "A", "", "V",
+        ["consultations"] = ["A", "A", "", "", "V", "A", "", "V",
                              "V", "C", "V", "", "V"],
-        ["lab"] =           ["V", "V", "V", "", "V", "C", "A", "",
+        ["lab"] =           ["A", "A", "V", "", "V", "C", "A", "",
                              "", "V", "V", "C", ""],
-        ["procedures"] =    ["V", "A", "V", "", "A", "C", "", "",
+        ["procedures"] =    ["A", "A", "V", "", "A", "C", "", "",
                              "C", "C", "A", "", ""],
 
         // The ward. A doctor admits and discharges; a nurse runs the bed board,
         // the rounds and the drug trolley all day, so nursing is 'A' here while
         // remaining 'C' on procedures - the ward IS the nurse's screen. A midwife
         // runs the maternity ward on exactly the same terms.
-        ["inpatient"] =     ["V", "A", "V", "V", "A", "C", "", "V",
+        ["inpatient"] =     ["A", "A", "V", "V", "A", "C", "", "V",
                              "V", "A", "C", "V", "V"],
 
         // Money. The new departments raise the charge for the work they do - a
         // scan, a delivery, a theatre list - which is a 'C', the same as the
         // pharmacy's. Taking payment and reversing one stays with the desk.
-        ["billing"] =       ["V", "A", "A", "", "", "", "", "C",
+        ["billing"] =       ["A", "A", "A", "", "", "", "", "C",
                              "C", "C", "C", "C", ""],
 
         // The diary. Reception runs it; a doctor books a review from the
         // consulting room, so they create too. Only an admin edits the rota or
         // decides leave - both are management, not clinical, acts.
-        ["appointments"] =  ["V", "A", "C", "V", "C", "C", "", "",
+        ["appointments"] =  ["A", "A", "C", "V", "C", "C", "", "",
                              "C", "C", "C", "", "V"],
 
         // Who pays. The cashier runs it day to day - attaching a card at
         // reception is a C - and only an admin may DECIDE a claim or take a bill
         // back off a payer, because both move money between a company and a
         // patient after the fact.
-        ["payers"] =        ["V", "A", "C", "", "", "", "", "",
+        ["payers"] =        ["A", "A", "C", "", "", "", "", "",
                              "", "", "", "", "V"],
-        ["debts"] =         ["V", "A", "A", "", "", "", "", "",
+        ["debts"] =         ["A", "A", "A", "", "", "", "", "",
                              "", "", "", "", ""],
-        ["stock"] =         ["V", "A", "V", "", "", "V", "", "A",
+        ["stock"] =         ["A", "A", "V", "", "", "V", "", "A",
                              "V", "V", "C", "C", ""],
 
         // Buying and the store. The pharmacy runs it - raising orders, booking
         // deliveries in, counting - and only an admin APPROVES: an order is the
         // hospital's money and a stock take posts irreversible adjustments.
-        ["procurement"] =   ["V", "A", "", "", "V", "", "V", "C",
+        ["procurement"] =   ["A", "A", "", "", "V", "", "V", "C",
                              "V", "V", "V", "V", ""],
-        ["pos"] =           ["V", "A", "C", "", "", "", "", "A",
+        ["pos"] =           ["A", "A", "C", "", "", "", "", "A",
                              "", "", "", "", ""],
 
         // The accounts office. Nobody clinical, and the cashier only looks: a
         // till reconciles against cash in a drawer (3.3), and the bank
         // reconciles against somebody else's statement. Different job.
-        ["accounting"] =    ["V", "A", "V", "", "", "", "", "",
+        ["accounting"] =    ["A", "A", "V", "", "", "", "", "",
                              "", "", "", "", ""],
-        ["expenses"] =      ["V", "A", "C", "", "", "", "", "",
+        ["expenses"] =      ["A", "A", "C", "", "", "", "", "",
                              "", "", "", "", ""],
 
         // The asset register. The pharmacy and the lab look after the machines
         // they use, so they can record a service; buying and retiring equipment
         // is the administrator's. An X-ray tube, an anaesthetic machine and a
         // blood fridge are the same arrangement.
-        ["assets"] =        ["V", "A", "", "", "C", "V", "C", "C",
+        ["assets"] =        ["A", "A", "", "", "C", "V", "C", "C",
                              "C", "C", "C", "C", ""],
         ["reports"] =       ["A", "A", "V", "", "", "", "", "V",
                              "V", "V", "V", "V", "A"],
@@ -154,19 +189,19 @@ public static class PermissionMatrix
         // Each row follows the shape of the eight above: the department that OWNS
         // the work gets 'A', the clinician who ORDERS it gets 'C', and everybody
         // who must read a result to treat the patient gets 'V'.
-        ["radiology"] =     ["V", "A", "V", "", "V", "C", "", "",
+        ["radiology"] =     ["A", "A", "V", "", "V", "C", "", "",
                              "A", "V", "V", "", "V"],
-        ["maternity"] =     ["V", "A", "V", "V", "C", "C", "", "",
+        ["maternity"] =     ["A", "A", "V", "V", "C", "C", "", "",
                              "V", "A", "V", "V", "V"],
-        ["theatre"] =       ["V", "A", "V", "", "C", "C", "", "V",
+        ["theatre"] =       ["A", "A", "V", "", "C", "C", "", "V",
                              "V", "C", "A", "V", "V"],
-        ["bloodbank"] =     ["V", "A", "V", "", "C", "C", "C", "",
+        ["bloodbank"] =     ["A", "A", "V", "", "C", "C", "C", "",
                              "", "C", "C", "A", "V"],
-        ["coding"] =        ["V", "A", "V", "V", "V", "C", "V", "V",
+        ["coding"] =        ["A", "A", "V", "V", "V", "C", "V", "V",
                              "V", "C", "V", "V", "A"],
         ["dhis2"] =         ["A", "A", "", "", "", "", "", "",
                              "", "", "", "", "A"],
-        ["mobilemoney"] =   ["V", "A", "C", "", "", "", "", "C",
+        ["mobilemoney"] =   ["A", "A", "C", "", "", "", "", "C",
                              "", "", "", "", "V"],
     };
 

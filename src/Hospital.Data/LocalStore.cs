@@ -160,6 +160,25 @@ public static class LocalStore
             }
         }
 
+        // THE TABLES THAT ALREADY EXIST ARE NOT LEFT AS THEY WERE. Everything
+        // above works at OBJECT level: a table whose name is present is skipped
+        // whole, so a release that adds a COLUMN reached new installations only
+        // and every node already in a clinic kept the old table for ever. It is
+        // reported by nothing — SyncService trims a column it does not know off
+        // an incoming row rather than rejecting it, so the symptom is a field
+        // that is simply always empty here and populated in the cloud. That is
+        // how `hms_visits` went three columns behind: the cloud's own migration
+        // said this file must gain them, this file did, and no installed node
+        // would ever have taken them.
+        //
+        // SEPARATE FROM THE COUNT THIS RETURNS, which answers "did this call
+        // create the schema" and decides whether the host announces a brand new
+        // database. Adding a column to a hospital's existing store is the
+        // opposite of that, so it gets its own log line and does not touch the
+        // return value.
+        await AddMissingColumnsAsync(database, statements, present, logger, cancellationToken)
+            .ConfigureAwait(false);
+
         if (pending.Count == 0)
         {
             return 0;
@@ -189,6 +208,222 @@ public static class LocalStore
             new Dictionary<string, object?>(1) { ["statements"] = pending.Count });
 
         return pending.Count;
+    }
+
+    /// <summary>
+    /// Give a table that already exists any column the embedded schema has added
+    /// to it since.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ADDITIVE AND NOTHING ELSE. It adds columns; it never drops one, never
+    /// changes a type, and never rewrites a row — the same bargain the cloud's
+    /// own guarded migrations make, and the reason this can run unattended on
+    /// every start. A column the embedded schema no longer has is LEFT ALONE: a
+    /// node downgraded to an older build would otherwise delete a column the
+    /// hospital's data is in.
+    /// </para>
+    /// <para>
+    /// A COLUMN SQLITE CANNOT ADD IS REPORTED, NOT THROWN. <c>ALTER TABLE ADD
+    /// COLUMN</c> refuses a NOT NULL column with no default, because there is no
+    /// value it could give the rows that already exist. That is a schema change
+    /// this mechanism genuinely cannot make, and the right answer is to say so
+    /// by name rather than to stop a hospital's node from starting over it.
+    /// Every column added by the cloud so far is nullable or has a default.
+    /// </para>
+    /// </remarks>
+    private static async Task<int> AddMissingColumnsAsync(
+        IDatabasePort database,
+        IReadOnlyList<(string Name, string Sql)> statements,
+        HashSet<string> present,
+        ILoggerPort? logger,
+        CancellationToken cancellationToken)
+    {
+        var added = new List<string>();
+        var impossible = new List<string>();
+
+        foreach (var (table, sql) in statements)
+        {
+            if (!present.Contains(table) || !sql.StartsWith("CREATE TABLE", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var declared = ColumnsIn(sql);
+
+            if (declared.Count == 0)
+            {
+                continue;
+            }
+
+            var existing = await ColumnNamesAsync(database, table, cancellationToken).ConfigureAwait(false);
+
+            foreach (var (column, definition) in declared)
+            {
+                if (existing.Contains(column))
+                {
+                    continue;
+                }
+
+                // NOT NULL AND NO DEFAULT IS THE ONE SQLITE REFUSES. Asked
+                // anyway it raises "Cannot add a NOT NULL column with default
+                // value NULL", which would surface as a node that will not open
+                // its own database.
+                var nullable = !definition.Contains("NOT NULL", StringComparison.OrdinalIgnoreCase);
+                var defaulted = definition.Contains("DEFAULT", StringComparison.OrdinalIgnoreCase);
+
+                if (!nullable && !defaulted)
+                {
+                    impossible.Add($"{table}.{column}");
+
+                    continue;
+                }
+
+                await database.ExecuteAsync(
+                        $"ALTER TABLE \"{table}\" ADD COLUMN \"{column}\" {definition}",
+                        null,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                added.Add($"{table}.{column}");
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            logger?.Log(
+                LogLevel.Notice,
+                "hospital.schema_columns_added",
+                new Dictionary<string, object?>(2)
+                {
+                    ["count"] = added.Count,
+                    ["columns"] = string.Join(", ", added),
+                });
+        }
+
+        if (impossible.Count > 0)
+        {
+            logger?.Log(
+                LogLevel.Warning,
+                "hospital.schema_columns_impossible",
+                new Dictionary<string, object?>(2)
+                {
+                    ["columns"] = string.Join(", ", impossible),
+                    ["note"] = "these are NOT NULL with no default, which SQLite cannot add to a table "
+                        + "that already has rows. The node is running without them.",
+                });
+        }
+
+        return added.Count;
+    }
+
+    /// <summary>The columns a CREATE TABLE statement declares, in order.</summary>
+    /// <remarks>
+    /// SPLIT ON TOP-LEVEL COMMAS, not on lines. One column per line is how the
+    /// embedded file is written today, but a statement lifted from a tenant that
+    /// has taken an ALTER puts several on one line, and a parser that assumed
+    /// lines would silently see one column where there were four.
+    /// </remarks>
+    private static IReadOnlyList<(string Column, string Definition)> ColumnsIn(string sql)
+    {
+        var open = sql.IndexOf('(', StringComparison.Ordinal);
+        var close = sql.LastIndexOf(')');
+
+        if (open < 0 || close <= open)
+        {
+            return [];
+        }
+
+        var body = sql[(open + 1)..close];
+        var columns = new List<(string, string)>();
+        var piece = new System.Text.StringBuilder();
+        var depth = 0;
+
+        void Take()
+        {
+            var text = piece.ToString();
+            piece.Clear();
+
+            // A comment above a column travels with it through the split, so the
+            // leading comment lines come off before anything is read.
+            var lines = text
+                .Split('\n')
+                .Select(l => l.Trim())
+                .Where(l => l.Length > 0 && !l.StartsWith("--", StringComparison.Ordinal));
+
+            var clause = string.Join(" ", lines).Trim();
+
+            if (!clause.StartsWith('"'))
+            {
+                // PRIMARY KEY (...), UNIQUE (...), FOREIGN KEY, CHECK, CONSTRAINT.
+                return;
+            }
+
+            var end = clause.IndexOf('"', 1);
+
+            if (end <= 1)
+            {
+                return;
+            }
+
+            var name = clause[1..end];
+            var definition = clause[(end + 1)..].Trim();
+
+            if (definition.Length > 0)
+            {
+                columns.Add((name, definition));
+            }
+        }
+
+        foreach (var character in body)
+        {
+            switch (character)
+            {
+                case '(':
+                    depth++;
+
+                    break;
+                case ')':
+                    depth--;
+
+                    break;
+                case ',' when depth == 0:
+                    Take();
+
+                    continue;
+            }
+
+            piece.Append(character);
+        }
+
+        Take();
+
+        return columns;
+    }
+
+    /// <summary>The column names a table has now.</summary>
+    private static async Task<HashSet<string>> ColumnNamesAsync(
+        IDatabasePort database,
+        string table,
+        CancellationToken cancellationToken)
+    {
+        var rows = await database
+            .QueryAsync($"PRAGMA table_info(\"{table}\")", null, cancellationToken)
+            .ConfigureAwait(false);
+
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
+        {
+            var name = row.Field<string>("name");
+
+            if (!string.IsNullOrEmpty(name))
+            {
+                names.Add(name);
+            }
+        }
+
+        return names;
     }
 
     /// <summary>Every table and index already in the database.</summary>

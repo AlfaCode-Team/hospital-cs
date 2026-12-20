@@ -103,6 +103,15 @@ public sealed class VisitService : IVisitService
 
         var status = VisitType.FirstQueue(request.Type, request.SkipTriage);
 
+        // THE PRICE IS TAKEN NOW AND KEPT, not looked up later: raising the
+        // consultation fee tomorrow must not change what today's visit was
+        // opened at. Validated against the consultations on this branch's price
+        // list, which refuses two mistakes with one check — a service id that is
+        // not a consultation at all, and one that has been withdrawn — exactly
+        // as the cloud's VisitService does.
+        var consultationFee = await ConsultationPriceAsync(request.ConsultationServiceId, cancellationToken)
+            .ConfigureAwait(false);
+
         var id = UnitOfWork.NewId();
 
         await _work.WriteAsync(caller.UserId, async stamp =>
@@ -112,7 +121,7 @@ public sealed class VisitService : IVisitService
                 .ConfigureAwait(false);
 
             await _visits
-                .InsertAsync(id, visitNo, request, status, stamp, cancellationToken)
+                .InsertAsync(id, visitNo, request, status, stamp, consultationFee, cancellationToken)
                 .ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
 
@@ -138,6 +147,37 @@ public sealed class VisitService : IVisitService
             "visit.open.failed",
             "The visit was written but could not be read back.",
             layer: "service.hospital.visit");
+    }
+
+    /// <summary>
+    /// The price to snapshot for a named consultation, refusing one that is not.
+    /// </summary>
+    /// <remarks>
+    /// NOTHING NAMED IS NOT AN ERROR. A visit opened without a consultation is
+    /// ordinary — a follow-up inside the free window, a staff review, an
+    /// NGO-funded clinic day — and the column's zero says exactly that.
+    /// </remarks>
+    private async Task<long> ConsultationPriceAsync(
+        string? serviceId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(serviceId))
+        {
+            return 0;
+        }
+
+        var price = await _visits
+            .ConsultationPriceAsync(serviceId.Trim(), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (price is null)
+        {
+            throw ValidationException.ForField(
+                "consultation_service_id",
+                "That is not a consultation on this branch's price list.");
+        }
+
+        return price.Value;
     }
 
     /// <summary>
@@ -207,6 +247,29 @@ public sealed class VisitService : IVisitService
                     ["allowed"] = VisitStatus.NextFrom(visit.Status),
                     ["final"] = VisitStatus.IsFinal(visit.Status),
                 });
+        }
+
+        // ── THE GATE ON THE DOCTOR'S DOOR ──────────────────────────────────
+        //
+        // AFTER THE TRANSITION CHECK AND BEFORE THE WRITE. A visit that may not
+        // move to this queue at all should be refused for that reason, not for
+        // money; and a visit that is about to be let through must not be written
+        // first and judged after.
+        //
+        // ONLY ON THE WAY INTO A CONSULTATION. Every other queue is free to
+        // enter: a patient who has not paid still gets triaged, still has their
+        // vitals taken, and still goes back to the cashier — the fee buys the
+        // doctor's time, and gating triage would turn an unpaid patient away at
+        // the door of the building rather than at the door of the room.
+        //
+        // THIS NODE NEVER SETS fee_required (see OpenVisitRequest), so every
+        // visit this can refuse was gated in the cloud and arrived here with a
+        // bill behind it — which is what the cashier takes the money against.
+        if (string.Equals(request.To, VisitStatus.InConsultation, StringComparison.Ordinal) && visit.FeeRequired)
+        {
+            var paid = await _visits.PaidTowardsAsync(request.VisitId, cancellationToken).ConfigureAwait(false);
+
+            ConsultationFee.AssertCleared(visit.FeeRequired, visit.ConsultationFee, paid);
         }
 
         // A MANUAL SEND IS RECORDED AS ONE. It is legitimate (SRS 4.2) and it is

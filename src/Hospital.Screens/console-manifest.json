@@ -73,6 +73,25 @@
           "form": "patient"
         },
         {
+          "id": "duplicates",
+          "label": "Possible duplicates",
+          "icon": "user",
+          "about": "Find two records that are the same person, by name or by phone.",
+          "module": "patients",
+          "level": "view",
+          "path": "/patients/duplicates",
+          "kind": "list",
+          "empty": "Type a name or a phone number above to look for a match.",
+          "row": {
+            "title": "full_name",
+            "meta": [
+              "patient_no",
+              "phone"
+            ],
+            "pill": "matched_on"
+          }
+        },
+        {
           "id": "queues",
           "label": "Queues",
           "icon": "list",
@@ -164,6 +183,25 @@
             ],
             "pill": "status"
           }
+        },
+        {
+          "id": "referral-partners",
+          "label": "Referral partners",
+          "icon": "chart",
+          "about": "Which facilities this branch refers to and receives from, and how often.",
+          "module": "reports",
+          "level": "view",
+          "path": "/referrals/partners",
+          "kind": "list",
+          "empty": "No referrals either way yet.",
+          "row": {
+            "title": "facility_name",
+            "meta": [
+              "sent",
+              "received"
+            ],
+            "pill": "total"
+          }
         }
       ]
     },
@@ -183,7 +221,7 @@
           "kind": "list",
           "empty": "No beds set up yet.",
           "row": {
-            "title": "bed_code",
+            "title": "bed_no",
             "meta": [
               "ward_name",
               "patient_name"
@@ -241,10 +279,29 @@
           }
         },
         {
+          "id": "beds",
+          "label": "Beds",
+          "icon": "bed",
+          "about": "Every bed on the register, which ward it is on and who is in it.",
+          "module": "inpatient",
+          "level": "view",
+          "path": "/inpatient/beds",
+          "kind": "list",
+          "empty": "No beds on the register.",
+          "row": {
+            "title": "bed_no",
+            "meta": [
+              "ward_name",
+              "patient_name"
+            ],
+            "pill": "status"
+          }
+        },
+        {
           "id": "wards",
-          "label": "Wards & beds",
+          "label": "Wards",
           "icon": "building",
-          "about": "The wards and beds this branch has, and their daily rates.",
+          "about": "The wards this branch has, and their daily rates.",
           "module": "inpatient",
           "level": "all",
           "path": "/inpatient/wards",
@@ -348,9 +405,9 @@
         },
         {
           "id": "medicines",
-          "label": "Price list",
+          "label": "Till price list",
           "icon": "pill",
-          "about": "What the till sells, and at what price.",
+          "about": "What the counter can sell today, and at what price. To add or re-price a medicine, use Catalogues → Medicines.",
           "module": "pos",
           "level": "view",
           "path": "/pos/medicines",
@@ -404,7 +461,7 @@
           "id": "catalog-medicines",
           "label": "Medicines",
           "icon": "pill",
-          "about": "Every medicine this hospital stocks — the master list prices come from.",
+          "about": "Every medicine this hospital stocks, and where one is added. The master list the till price list is drawn from.",
           "module": "stock",
           "level": "view",
           "path": "/catalog/{catalog:slug}",
@@ -552,6 +609,25 @@
           }
         },
         {
+          "id": "packages-held",
+          "label": "Patients on a package",
+          "icon": "box",
+          "about": "Who has bought a package, what it covers and when it runs out.",
+          "module": "billing",
+          "level": "view",
+          "path": "/packages/held",
+          "kind": "list",
+          "empty": "Nobody is on a package.",
+          "row": {
+            "title": "patient_name",
+            "meta": [
+              "package_name",
+              "expires_on"
+            ],
+            "pill": "status"
+          }
+        },
+        {
           "id": "till",
           "label": "My till",
           "icon": "cash",
@@ -560,6 +636,25 @@
           "level": "view",
           "path": "/shifts/current",
           "kind": "facts"
+        },
+        {
+          "id": "shifts",
+          "label": "Shift history",
+          "icon": "cash",
+          "about": "Tills that have been closed, who was on them, and what each was over or short by.",
+          "module": "reports",
+          "level": "view",
+          "path": "/shifts",
+          "kind": "list",
+          "empty": "No shift has been closed yet.",
+          "row": {
+            "title": "user_name",
+            "meta": [
+              "business_date",
+              "shift_type"
+            ],
+            "pill": "difference"
+          }
         },
         {
           "id": "expenses",
@@ -985,6 +1080,44 @@
           }
         },
         {
+          "id": "outbox",
+          "label": "Sent",
+          "icon": "arrow-out",
+          "about": "Messages you have sent to other staff here.",
+          "module": null,
+          "level": "view",
+          "path": "/comms/outbox",
+          "kind": "list",
+          "empty": "You have not sent anything.",
+          "row": {
+            "title": "subject",
+            "meta": [
+              "body",
+              "sent_at"
+            ],
+            "pill": "to_role"
+          }
+        },
+        {
+          "id": "notifications",
+          "label": "Alerts",
+          "icon": "bell",
+          "about": "What the system has raised for you and has not been read yet.",
+          "module": null,
+          "level": "view",
+          "path": "/notifications",
+          "kind": "list",
+          "empty": "Nothing unread.",
+          "row": {
+            "title": "title",
+            "meta": [
+              "body",
+              "entity"
+            ],
+            "pill": "kind"
+          }
+        },
+        {
           "id": "notices",
           "label": "Notice board",
           "icon": "inbox",
@@ -1038,6 +1171,25 @@
               "queued_at"
             ],
             "pill": "status"
+          }
+        },
+        {
+          "id": "sms-due",
+          "label": "SMS waiting to go",
+          "icon": "bell",
+          "about": "Texts queued but not sent yet, and when each one is due to go.",
+          "module": "admin",
+          "level": "view",
+          "path": "/comms/sms/due",
+          "kind": "list",
+          "empty": "Nothing waiting.",
+          "row": {
+            "title": "to_phone",
+            "meta": [
+              "body",
+              "send_after"
+            ],
+            "pill": "kind"
           }
         }
       ]
@@ -1105,6 +1257,44 @@
           }
         },
         {
+          "id": "rota",
+          "label": "Staff rota",
+          "icon": "clipboard",
+          "about": "Who is on, on which day, in which department.",
+          "module": "appointments",
+          "level": "view",
+          "path": "/rota",
+          "kind": "list",
+          "empty": "No rota set.",
+          "row": {
+            "title": "staff_name",
+            "meta": [
+              "on_date",
+              "department"
+            ],
+            "pill": "schedule_type"
+          }
+        },
+        {
+          "id": "leave",
+          "label": "Leave",
+          "icon": "clipboard",
+          "about": "Who has asked for time off, for when, and whether it was granted.",
+          "module": "appointments",
+          "level": "view",
+          "path": "/leave",
+          "kind": "list",
+          "empty": "No leave requested.",
+          "row": {
+            "title": "staff_name",
+            "meta": [
+              "leave_type",
+              "from_date"
+            ],
+            "pill": "status"
+          }
+        },
+        {
           "id": "branches",
           "label": "Branches",
           "icon": "building",
@@ -1140,6 +1330,25 @@
               "location"
             ],
             "pill": "status"
+          }
+        },
+        {
+          "id": "assets-due",
+          "label": "Servicing due",
+          "icon": "wrench",
+          "about": "Equipment whose next service falls due soon, nearest first.",
+          "module": "assets",
+          "level": "view",
+          "path": "/assets/due",
+          "kind": "list",
+          "empty": "Nothing due for service.",
+          "row": {
+            "title": "name",
+            "meta": [
+              "asset_no",
+              "location"
+            ],
+            "pill": "next_service_on"
           }
         },
         {
@@ -1703,6 +1912,24 @@
           }
         },
         {
+          "id": "dhis2-sources",
+          "label": "Data sources",
+          "icon": "clipboard",
+          "about": "The counts inside this system that DHIS2 figures are built from.",
+          "module": "dhis2",
+          "level": "view",
+          "path": "/dhis2/sources",
+          "kind": "list",
+          "empty": "No data sources.",
+          "row": {
+            "title": "label",
+            "meta": [
+              "key"
+            ],
+            "pill": "key"
+          }
+        },
+        {
           "id": "dhis2-connection",
           "label": "DHIS2 connection",
           "icon": "pulse",
@@ -1775,6 +2002,25 @@
         "pill": "patient_no"
       },
       "form": "patient"
+    },
+    {
+      "id": "duplicates",
+      "label": "Possible duplicates",
+      "icon": "user",
+      "about": "Find two records that are the same person, by name or by phone.",
+      "module": "patients",
+      "level": "view",
+      "path": "/patients/duplicates",
+      "kind": "list",
+      "empty": "Type a name or a phone number above to look for a match.",
+      "row": {
+        "title": "full_name",
+        "meta": [
+          "patient_no",
+          "phone"
+        ],
+        "pill": "matched_on"
+      }
     },
     {
       "id": "queues",
@@ -1870,6 +2116,25 @@
       }
     },
     {
+      "id": "referral-partners",
+      "label": "Referral partners",
+      "icon": "chart",
+      "about": "Which facilities this branch refers to and receives from, and how often.",
+      "module": "reports",
+      "level": "view",
+      "path": "/referrals/partners",
+      "kind": "list",
+      "empty": "No referrals either way yet.",
+      "row": {
+        "title": "facility_name",
+        "meta": [
+          "sent",
+          "received"
+        ],
+        "pill": "total"
+      }
+    },
+    {
       "id": "bed-board",
       "label": "Bed board",
       "icon": "bed",
@@ -1880,7 +2145,7 @@
       "kind": "list",
       "empty": "No beds set up yet.",
       "row": {
-        "title": "bed_code",
+        "title": "bed_no",
         "meta": [
           "ward_name",
           "patient_name"
@@ -1938,10 +2203,29 @@
       }
     },
     {
+      "id": "beds",
+      "label": "Beds",
+      "icon": "bed",
+      "about": "Every bed on the register, which ward it is on and who is in it.",
+      "module": "inpatient",
+      "level": "view",
+      "path": "/inpatient/beds",
+      "kind": "list",
+      "empty": "No beds on the register.",
+      "row": {
+        "title": "bed_no",
+        "meta": [
+          "ward_name",
+          "patient_name"
+        ],
+        "pill": "status"
+      }
+    },
+    {
       "id": "wards",
-      "label": "Wards & beds",
+      "label": "Wards",
       "icon": "building",
-      "about": "The wards and beds this branch has, and their daily rates.",
+      "about": "The wards this branch has, and their daily rates.",
       "module": "inpatient",
       "level": "all",
       "path": "/inpatient/wards",
@@ -2031,9 +2315,9 @@
     },
     {
       "id": "medicines",
-      "label": "Price list",
+      "label": "Till price list",
       "icon": "pill",
-      "about": "What the till sells, and at what price.",
+      "about": "What the counter can sell today, and at what price. To add or re-price a medicine, use Catalogues → Medicines.",
       "module": "pos",
       "level": "view",
       "path": "/pos/medicines",
@@ -2080,7 +2364,7 @@
       "id": "catalog-medicines",
       "label": "Medicines",
       "icon": "pill",
-      "about": "Every medicine this hospital stocks — the master list prices come from.",
+      "about": "Every medicine this hospital stocks, and where one is added. The master list the till price list is drawn from.",
       "module": "stock",
       "level": "view",
       "path": "/catalog/{catalog:slug}",
@@ -2221,6 +2505,25 @@
       }
     },
     {
+      "id": "packages-held",
+      "label": "Patients on a package",
+      "icon": "box",
+      "about": "Who has bought a package, what it covers and when it runs out.",
+      "module": "billing",
+      "level": "view",
+      "path": "/packages/held",
+      "kind": "list",
+      "empty": "Nobody is on a package.",
+      "row": {
+        "title": "patient_name",
+        "meta": [
+          "package_name",
+          "expires_on"
+        ],
+        "pill": "status"
+      }
+    },
+    {
       "id": "till",
       "label": "My till",
       "icon": "cash",
@@ -2229,6 +2532,25 @@
       "level": "view",
       "path": "/shifts/current",
       "kind": "facts"
+    },
+    {
+      "id": "shifts",
+      "label": "Shift history",
+      "icon": "cash",
+      "about": "Tills that have been closed, who was on them, and what each was over or short by.",
+      "module": "reports",
+      "level": "view",
+      "path": "/shifts",
+      "kind": "list",
+      "empty": "No shift has been closed yet.",
+      "row": {
+        "title": "user_name",
+        "meta": [
+          "business_date",
+          "shift_type"
+        ],
+        "pill": "difference"
+      }
     },
     {
       "id": "expenses",
@@ -2626,6 +2948,44 @@
       }
     },
     {
+      "id": "outbox",
+      "label": "Sent",
+      "icon": "arrow-out",
+      "about": "Messages you have sent to other staff here.",
+      "module": null,
+      "level": "view",
+      "path": "/comms/outbox",
+      "kind": "list",
+      "empty": "You have not sent anything.",
+      "row": {
+        "title": "subject",
+        "meta": [
+          "body",
+          "sent_at"
+        ],
+        "pill": "to_role"
+      }
+    },
+    {
+      "id": "notifications",
+      "label": "Alerts",
+      "icon": "bell",
+      "about": "What the system has raised for you and has not been read yet.",
+      "module": null,
+      "level": "view",
+      "path": "/notifications",
+      "kind": "list",
+      "empty": "Nothing unread.",
+      "row": {
+        "title": "title",
+        "meta": [
+          "body",
+          "entity"
+        ],
+        "pill": "kind"
+      }
+    },
+    {
       "id": "notices",
       "label": "Notice board",
       "icon": "inbox",
@@ -2679,6 +3039,25 @@
           "queued_at"
         ],
         "pill": "status"
+      }
+    },
+    {
+      "id": "sms-due",
+      "label": "SMS waiting to go",
+      "icon": "bell",
+      "about": "Texts queued but not sent yet, and when each one is due to go.",
+      "module": "admin",
+      "level": "view",
+      "path": "/comms/sms/due",
+      "kind": "list",
+      "empty": "Nothing waiting.",
+      "row": {
+        "title": "to_phone",
+        "meta": [
+          "body",
+          "send_after"
+        ],
+        "pill": "kind"
       }
     },
     {
@@ -2739,6 +3118,44 @@
       }
     },
     {
+      "id": "rota",
+      "label": "Staff rota",
+      "icon": "clipboard",
+      "about": "Who is on, on which day, in which department.",
+      "module": "appointments",
+      "level": "view",
+      "path": "/rota",
+      "kind": "list",
+      "empty": "No rota set.",
+      "row": {
+        "title": "staff_name",
+        "meta": [
+          "on_date",
+          "department"
+        ],
+        "pill": "schedule_type"
+      }
+    },
+    {
+      "id": "leave",
+      "label": "Leave",
+      "icon": "clipboard",
+      "about": "Who has asked for time off, for when, and whether it was granted.",
+      "module": "appointments",
+      "level": "view",
+      "path": "/leave",
+      "kind": "list",
+      "empty": "No leave requested.",
+      "row": {
+        "title": "staff_name",
+        "meta": [
+          "leave_type",
+          "from_date"
+        ],
+        "pill": "status"
+      }
+    },
+    {
       "id": "branches",
       "label": "Branches",
       "icon": "building",
@@ -2774,6 +3191,25 @@
           "location"
         ],
         "pill": "status"
+      }
+    },
+    {
+      "id": "assets-due",
+      "label": "Servicing due",
+      "icon": "wrench",
+      "about": "Equipment whose next service falls due soon, nearest first.",
+      "module": "assets",
+      "level": "view",
+      "path": "/assets/due",
+      "kind": "list",
+      "empty": "Nothing due for service.",
+      "row": {
+        "title": "name",
+        "meta": [
+          "asset_no",
+          "location"
+        ],
+        "pill": "next_service_on"
       }
     },
     {
@@ -3288,6 +3724,24 @@
       }
     },
     {
+      "id": "dhis2-sources",
+      "label": "Data sources",
+      "icon": "clipboard",
+      "about": "The counts inside this system that DHIS2 figures are built from.",
+      "module": "dhis2",
+      "level": "view",
+      "path": "/dhis2/sources",
+      "kind": "list",
+      "empty": "No data sources.",
+      "row": {
+        "title": "label",
+        "meta": [
+          "key"
+        ],
+        "pill": "key"
+      }
+    },
+    {
       "id": "dhis2-connection",
       "label": "DHIS2 connection",
       "icon": "pulse",
@@ -3760,6 +4214,60 @@
       },
       "actions": [
         "package.update"
+      ]
+    },
+    "packages-held": {
+      "path": "/packages/held/{id:uuid}",
+      "module": "billing",
+      "level": "view",
+      "title": "Patient package",
+      "about": "One patient's package: what is left on it, and what has been used.",
+      "pick": "patientPackage",
+      "row": {
+        "title": "package_name",
+        "meta": [
+          "patient_name",
+          "expires_on"
+        ],
+        "pill": "status"
+      },
+      "panels": [
+        {
+          "id": "remaining",
+          "label": "Still covered",
+          "path": "/packages/held/{id:uuid}",
+          "kind": "list",
+          "module": "billing",
+          "level": "view",
+          "pick": "remaining",
+          "empty": "Nothing left on this package.",
+          "row": {
+            "title": "description",
+            "meta": [
+              "allowed",
+              "used"
+            ],
+            "pill": "remaining"
+          }
+        },
+        {
+          "id": "usage",
+          "label": "Used",
+          "path": "/packages/held/{id:uuid}",
+          "kind": "list",
+          "module": "billing",
+          "level": "view",
+          "pick": "usage",
+          "empty": "Nothing used yet.",
+          "row": {
+            "title": "description",
+            "meta": [
+              "item_type",
+              "used_at"
+            ],
+            "pill": "quantity"
+          }
+        }
       ]
     },
     "payers": {
@@ -5028,8 +5536,7 @@
               "label": "Patient",
               "type": "text",
               "required": true,
-              "span": 2,
-              "help": "The patient's id, from the Patients screen."
+              "span": 2
             }
           ]
         },
@@ -5044,14 +5551,41 @@
                 "opd": "Outpatient",
                 "walk_in": "Walk-in",
                 "ipd": "Inpatient"
-              },
-              "help": "Only a walk-in may skip triage."
+              }
             },
             {
               "name": "skip_triage",
               "label": "Send straight to the doctor",
               "type": "checkbox",
-              "help": "Ignored unless the visit is a walk-in."
+              "help": "Ignored unless the visit is a walk-in.",
+              "requires": {
+                "field": "type",
+                "is": [
+                  "walk_in"
+                ]
+              }
+            },
+            {
+              "name": "doctor_id",
+              "label": "Doctor",
+              "type": "text",
+              "span": 2
+            },
+            {
+              "name": "consultation_service_id",
+              "label": "Consultation",
+              "type": "text",
+              "span": 2
+            },
+            {
+              "name": "fee_required",
+              "label": "Fee must be paid before the doctor sees the patient",
+              "type": "checkbox",
+              "on": true,
+              "span": 2,
+              "requires": {
+                "field": "consultation_service_id"
+              }
             },
             {
               "name": "complaint",
@@ -5252,8 +5786,7 @@
               "label": "Patient",
               "type": "text",
               "required": true,
-              "span": 2,
-              "help": "The patient's id, from the Patients screen."
+              "span": 2
             },
             {
               "name": "staff_id",
@@ -5303,6 +5836,51 @@
               "type": "textarea",
               "max": 2000,
               "span": 2
+            }
+          ]
+        }
+      ]
+    },
+    "patient.merge": {
+      "method": "POST",
+      "path": "/patients/{id:uuid}/merge",
+      "args": [
+        "id"
+      ],
+      "module": "patients",
+      "level": "all",
+      "screen": "duplicates",
+      "title": "Join two records that are one person",
+      "submit": "Merge the records",
+      "success": "Merged. The duplicate is closed and its visits now hang under the record you kept.",
+      "groups": [
+        {
+          "label": "Which two",
+          "help": "Everything recorded against the duplicate moves to the record you keep. The duplicate is closed rather than deleted, so the merge can be explained afterwards.",
+          "fields": [
+            {
+              "name": "id",
+              "label": "Record to KEEP",
+              "type": "text",
+              "required": true,
+              "span": 2,
+              "args_only": true
+            },
+            {
+              "name": "merge_id",
+              "label": "Duplicate to fold into it",
+              "type": "text",
+              "required": true,
+              "span": 2
+            },
+            {
+              "name": "reason",
+              "label": "Reason",
+              "type": "text",
+              "required": true,
+              "max": 255,
+              "span": 2,
+              "help": "Recorded in the audit trail and on the closed record."
             }
           ]
         }
@@ -6072,7 +6650,7 @@
       "path": "/inpatient/beds",
       "module": "inpatient",
       "level": "all",
-      "screen": "wards",
+      "screen": "beds",
       "title": "Add a bed",
       "submit": "Add bed",
       "success": "Bed added. It is on the bed board.",
@@ -6623,8 +7201,13 @@
             {
               "name": "service_type",
               "label": "Kind",
-              "type": "text",
-              "max": 48
+              "type": "select",
+              "options": {
+                "consultation": "Consultation",
+                "registration": "Registration",
+                "admission": "Admission",
+                "other": "Something else"
+              }
             },
             {
               "name": "notes",
@@ -8888,9 +9471,10 @@
           "fields": [
             {
               "name": "roles",
-              "label": "Role",
-              "type": "select",
+              "label": "Roles",
+              "type": "checks",
               "required": true,
+              "span": 2,
               "options": {
                 "cashier": "Cashier",
                 "triage": "Triage",
@@ -8906,7 +9490,7 @@
                 "admin": "Administrator",
                 "owner": "Owner"
               },
-              "help": "Only the owner may grant the owner role."
+              "help": "Tick every job this person does — a small branch has one person who is both the midwife and the night triage nurse. They get the WIDEST access any ticked role carries. Only the owner may grant the owner role."
             },
             {
               "name": "password",
@@ -8969,8 +9553,9 @@
           "fields": [
             {
               "name": "roles",
-              "label": "Role",
-              "type": "select",
+              "label": "Roles",
+              "type": "checks",
+              "span": 2,
               "options": {
                 "cashier": "Cashier",
                 "triage": "Triage",
@@ -8986,7 +9571,7 @@
                 "admin": "Administrator",
                 "owner": "Owner"
               },
-              "help": "Replaces every role they hold. Empty leaves their roles alone. Only the owner may grant the owner role."
+              "help": "Tick every job this person does. What you tick REPLACES every role they hold, so include the ones they keep. Ticking nothing leaves their roles alone. Only the owner may grant the owner role."
             },
             {
               "name": "is_active",
@@ -11627,8 +12212,13 @@
             {
               "name": "service_type",
               "label": "Kind",
-              "type": "text",
-              "max": 48
+              "type": "select",
+              "options": {
+                "consultation": "Consultation",
+                "registration": "Registration",
+                "admission": "Admission",
+                "other": "Something else"
+              }
             },
             {
               "name": "notes",
