@@ -43,6 +43,34 @@ public interface IPrintService
     Task<PrintedDocumentDto> SlipAsync(
         string visitId, Caller caller, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// A receipt for one payment.
+    /// </summary>
+    /// <remarks>
+    /// KEYED ON THE PAYMENT, NOT THE BILL — a part-paid bill has one receipt per
+    /// payment, each with its own copy count. See <c>PrintService.ReceiptAsync</c>.
+    /// </remarks>
+    Task<PrintedDocumentDto> ReceiptAsync(
+        string paymentId, Caller caller, CancellationToken cancellationToken = default);
+
+    /// <summary>An invoice for a bill — what is owed, before anything is paid.</summary>
+    Task<PrintedDocumentDto> InvoiceAsync(
+        string billId, Caller caller, CancellationToken cancellationToken = default);
+
+    /// <summary>A prescription slip, for the patient to carry to the pharmacy.</summary>
+    Task<PrintedDocumentDto> PrescriptionAsync(
+        string prescriptionId, Caller caller, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// A till's shift summary — expected cash against counted cash.
+    /// </summary>
+    /// <remarks>
+    /// A REPRINT, NOT A RECONCILIATION. This node has no till lifecycle, so
+    /// every figure on it was worked out by the cloud and synced down.
+    /// </remarks>
+    Task<PrintedDocumentDto> ShiftSummaryAsync(
+        string shiftId, Caller caller, CancellationToken cancellationToken = default);
+
     /// <summary>Documents rendered but not yet on paper, oldest first.</summary>
     Task<PrintQueueDto> WaitingAsync(Caller caller, CancellationToken cancellationToken = default);
 

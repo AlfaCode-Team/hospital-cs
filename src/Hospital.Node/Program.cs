@@ -1,3 +1,4 @@
+using System.Net;
 using System.Globalization;
 using AlfacodeTeam.ServicePlatform;
 using AlfacodeTeam.ServicePlatform.Config;
@@ -19,6 +20,7 @@ using Hospital.Data;
 using Hospital.Data.Policy;
 using Hospital.Data.Printing;
 using Hospital.Node;
+using Hospital.Node.Setup;
 using Hospital.Screens;
 using Hospital.Sync;
 using Hospital.Sync.Api.Contracts;
@@ -27,6 +29,7 @@ using Hospital.Sync.Api.Contracts;
 // A hospital branch node: works offline, syncs when it can.
 //
 //   Hospital.Node               (or "run") serve, and sync on a timer
+//   Hospital.Node setup         open the first-open setup screen in a browser
 //   Hospital.Node check         report the configuration and the local store
 //   Hospital.Node sync          exchange with the cloud once, now, and exit
 //   Hospital.Node backup [path] write a consistent copy of the branch database
@@ -76,6 +79,15 @@ var verb = args.Length > 0 ? args[0].TrimStart('-', '/').ToLowerInvariant() : "r
 
 try
 {
+    // ASKED FOR BY NAME, AT ANY TIME. The refuse-to-start path below opens this
+    // screen by itself on a node that has never been configured; the verb is for
+    // the OTHER occasion — a hospital that moved its cloud, or re-keyed a branch,
+    // and would otherwise be editing a dotfile.
+    if (verb is "setup")
+    {
+        return await RunSetupAsync("asked for").ConfigureAwait(false);
+    }
+
     if (verb is "check" or "sync")
     {
         return await RunOnceAsync(verb).ConfigureAwait(false);
@@ -123,50 +135,46 @@ try
 
         Console.Error.WriteLine();
 
-        // ── THE FILE TO EDIT, NAMED — AND CREATED IF THERE IS NONE ──────────
+        // ── THE FILE TO EDIT, NAMED ─────────────────────────────────────────
         //
-        // "Set them in the environment" is an instruction for somebody who
-        // already knows this node reads a .env. The person meeting this message
-        // has a single downloaded executable, and the three cases below are the
-        // three things they can usefully be told: here is the file I just made
-        // you, here is the file you already have, or — for a service, which has
-        // nobody watching — the variable to set.
+        // STILL SAID, EVEN THOUGH THE SETUP SCREEN FOLLOWS. A node found like
+        // this by an administrator on a terminal — over SSH, or because it was
+        // running as a service — gets the path and the variable, which is what
+        // that person wanted; the screen below is for the other person.
         if (configuration.Files.Count > 0)
         {
             // THE FILE IS FOUND AND STILL INCOMPLETE, which is the SECOND run:
-            // the template was written, and the branch id was not filled in. The
-            // path is what makes that actionable, and it is not always where the
-            // person expects — Load searches parent directories too.
+            // the path is what makes that actionable, and it is not always where
+            // the person expects — Load searches parent directories too.
             Console.Error.WriteLine($"Fill them in at {configuration.Files[^1]}, then run \"Hospital.Node check\".");
         }
-        else if (Environment.UserInteractive)
+        else if (!Environment.UserInteractive)
         {
-            // NOT FOR A SERVICE. UserInteractive is false under the Windows
-            // service manager, and a service that writes into its own Program
-            // Files folder on every failed start is a different fault from the
-            // one being fixed. An MSI-installed node already has its .env,
-            // written by configure.ps1 before the service was ever registered.
-            var template = EnvFile.WriteTemplate();
-
-            if (template.Written)
-            {
-                Console.Error.WriteLine($"A settings file has been created for you: {template.Path}");
-                Console.Error.WriteLine("Open it, fill in HMS_BRANCH_ID, then run \"Hospital.Node check\".");
-            }
-            else if (template.Error is { Length: > 0 } error)
-            {
-                Console.Error.WriteLine($"Tried to write a settings file at {template.Path} and could not: {error}");
-                Console.Error.WriteLine("Create it by hand there, or run the node from a folder you can write to.");
-            }
-            else
-            {
-                Console.Error.WriteLine($"Edit {template.Path}, then run \"Hospital.Node check\".");
-            }
-        }
-        else
-        {
+            // ONLY WHERE NO SCREEN FOLLOWS. Saying "set them in the environment"
+            // and then opening a form that sets them for you is two
+            // instructions, and somebody would follow the harder one.
             Console.Error.WriteLine(
                 "Set them in the environment, or in a .env file beside the node, then run \"Hospital.Node check\".");
+        }
+
+        // ── A FORM, NOT A REFUSAL, WHEN THERE IS SOMEBODY TO FILL IT IN ──────
+        //
+        // THE INSTRUCTION STAYS "OPEN http://127.0.0.1:8787". Everything above
+        // still prints, because a terminal is where somebody who already knows
+        // this node reads it — but the person who just ran an installer has a
+        // console window they may not even see, no text editor open and no
+        // reason to know a file beginning with a dot exists. Telling THEM to
+        // edit a .env is telling them nothing, and the measured outcome is a
+        // machine that looks installed and does nothing.
+        //
+        // NOT FOR A SERVICE. UserInteractive is false under the Windows service
+        // manager and under launchd, where nobody is watching a screen and a
+        // process that stayed up serving a form would report itself as running
+        // while the branch did not exist. There the refusal — and the exit code
+        // a service manager reads — is the correct behaviour, unchanged.
+        if (verb is "run" && Environment.UserInteractive)
+        {
+            return await RunSetupAsync("this node is not configured yet").ConfigureAwait(false);
         }
 
         return 2;
@@ -553,6 +561,117 @@ string DefaultBackupPath()
         $"hms-{LocalStore.Slug(settings.BranchCode)}-{stamp}.db");
 }
 
+// ── The first-open setup screen ─────────────────────────────────────────────
+//
+// A WHOLE HOST OF ITS OWN, AND DELIBERATELY A SMALL ONE. No kernel, no modules
+// and — the point — NO DATABASE. Opening the branch database here would create
+// one, stamped with whatever branch id was in the environment, which on an
+// unconfigured node is none: every row written into it afterwards would belong
+// to a branch that does not exist. That is the exact fault the refuse-to-start
+// path was written to prevent, and it is still prevented; what changes is that
+// the person is handed a form instead of an exit code.
+//
+// LOOPBACK, ALWAYS, WHATEVER HMS_HTTP_BIND SAYS. This screen accepts a branch's
+// sync key and an administrator's password, and it is unauthenticated because
+// it is where the first credential COMES FROM. Serving that to a hospital
+// network — in clear text, since no certificate is configured yet either —
+// would hand both to anyone on the wifi. It is 127.0.0.1 or nothing.
+async Task<int> RunSetupAsync(string because)
+{
+    var port = settings.HttpPort is > 0 and < 65536 ? settings.HttpPort : 8787;
+
+    var bind = new NodeBinding
+    {
+        EndPoint = new IPEndPoint(IPAddress.Loopback, port),
+        Source = "setup (loopback only)",
+    }.OnAFreePort(logger);
+
+    var file = configuration.Files.Count > 0
+        ? configuration.Files[^1]
+        : Path.Combine(Directory.GetCurrentDirectory(), ".env");
+
+    // THE SAME LIST THE START PATH PRINTS, RECOMPUTED ON EVERY READ — because a
+    // save changes the environment under it, and the screen's last question is
+    // whether the node can start now.
+    var setup = new SetupService(
+        file,
+        configuration.Overridden,
+        () =>
+        {
+            var current = NodeSettings.FromEnvironment();
+            var faults = new List<string>(configuration.Fatal);
+
+            faults.AddRange(current.Problems());
+
+            if (NodeBinding.Resolve(current).Problem is { } fault)
+            {
+                faults.Add(fault);
+            }
+
+            return faults;
+        });
+
+    var pipeline = new HttpPipelineBuilder()
+        .Use(new RoutingMiddleware(SetupApi.Build(setup)))
+        .Build();
+
+    var transport = TransportFactory.Create(bind.Apply(new TransportOptions()), logger);
+
+    await using var component = new TransportComponent(
+        "setup",
+        transport,
+        new Http1ConnectionHandler(pipeline, new HttpLimits(), logger),
+        logger);
+
+    using var stopping = new CancellationTokenSource();
+
+    Console.CancelKeyPress += (_, eventArgs) =>
+    {
+        // CANCEL THE DEFAULT, so the finally blocks run and the transport closes
+        // its listener. Without this the process is killed where it stands and
+        // the port is left in TIME_WAIT, so the very next start — which is the
+        // start that matters, the one after saving — reports the port as busy.
+        eventArgs.Cancel = true;
+        stopping.Cancel();
+    };
+
+    await component.StartAsync(stopping.Token).ConfigureAwait(false);
+
+    Console.WriteLine();
+    Console.WriteLine("  HKM Hospital node — setup");
+    Console.WriteLine();
+    Console.WriteLine($"    why                   {because}");
+    Console.WriteLine($"    settings file         {file}");
+    Console.WriteLine($"    open                  {bind.Url}");
+    Console.WriteLine();
+    Console.WriteLine("  Open that address in a browser on THIS computer and fill in the form.");
+    Console.WriteLine("  Nothing else is being served: no database is open and no patient record");
+    Console.WriteLine("  can be read or written from here.");
+    Console.WriteLine();
+    Console.WriteLine("  Ctrl+C to stop.");
+    Console.WriteLine();
+
+    try
+    {
+        await Task.Delay(Timeout.InfiniteTimeSpan, stopping.Token).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException)
+    {
+        // Ctrl+C. The expected way out of this screen.
+    }
+
+    await component.StopAsync(CancellationToken.None).ConfigureAwait(false);
+
+    Console.WriteLine();
+    Console.WriteLine("  Setup closed. Start the node again to run as the branch.");
+    Console.WriteLine();
+
+    // ZERO, BECAUSE SETUP RAN AND ENDED. Whether the node is configured now is
+    // answered by starting it, and the next start says so with its own banner —
+    // reporting a failure code here would make a successful setup look like one.
+    return 0;
+}
+
 // ── The two one-shot verbs ──────────────────────────────────────────────────
 async Task<int> RunOnceAsync(string which)
 {
@@ -579,6 +698,35 @@ async Task<int> RunOnceAsync(string which)
         foreach (var fault in faults)
         {
             Console.Error.WriteLine("  ! " + fault);
+        }
+
+        // ── A FILE TO EDIT, FOR THE PERSON WHO CANNOT OPEN A BROWSER ────────
+        //
+        // THIS IS THE VERB THAT SERVES THEM. "run" hands an unconfigured node to
+        // a setup screen, which is right for somebody standing at a clinic PC
+        // and useless over SSH on a headless box — and that is exactly who types
+        // "check". So the template lands here instead, where it is asked for by
+        // a person at a terminal rather than written by a service on every
+        // failed start.
+        if (configuration.Files.Count == 0)
+        {
+            var template = EnvFile.WriteTemplate();
+
+            Console.WriteLine();
+
+            if (template.Written)
+            {
+                Console.WriteLine($"  A settings file has been written for you: {template.Path}");
+                Console.WriteLine("  Fill it in, or run \"Hospital.Node setup\" and use a browser.");
+            }
+            else if (template.Error is { Length: > 0 } error)
+            {
+                Console.WriteLine($"  Tried to write {template.Path} and could not: {error}");
+            }
+            else
+            {
+                Console.WriteLine($"  Edit {template.Path}, or run \"Hospital.Node setup\".");
+            }
         }
 
         Console.WriteLine();

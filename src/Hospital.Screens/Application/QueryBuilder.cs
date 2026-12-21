@@ -269,7 +269,21 @@ internal static class QueryBuilder
                     sql.Append(" OR ");
                 }
 
-                sql.Append("t.\"").Append(spec.Search[i]).Append("\" LIKE :q");
+                // A SEARCH NAME MAY BE A DERIVED COLUMN. The cloud finds a
+                // bill by the VISIT NUMBER, which `hms_bills` does not hold —
+                // it holds `visit_id`. Rather than a second grammar for that,
+                // a name already declared in `columns` searches the expression
+                // that column is built from, so the box matches exactly what
+                // the row displays. Anything else is a column of the table, as
+                // before, and `ScreenTests` runs every one of these statements
+                // against the embedded schema, so a name that is neither fails
+                // the build rather than a cashier's search.
+                sql.Append(
+                    spec.Columns.TryGetValue(spec.Search[i], out var derived)
+                        ? Expression(spec.Table, derived)
+                        : "t.\"" + spec.Search[i] + "\"");
+
+                sql.Append(" LIKE :q");
             }
 
             sql.Append(')');

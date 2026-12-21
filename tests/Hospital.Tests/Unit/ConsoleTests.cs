@@ -12,6 +12,7 @@ using Hkm.Plugin.HttpRouting;
 using Hkm.Plugin.Json;
 using Hospital.Clinical.Infrastructure.Persistence;
 using Hospital.Node;
+using Hospital.Node.Setup;
 
 namespace Hospital.Tests.Unit;
 
@@ -436,6 +437,251 @@ public static class ConsoleTests
             await Task.CompletedTask;
         });
 
+        /*
+         * A DOTTED HEAD NAME IS THE CLOUD'S BUNDLE, FLATTENED, and four record
+         * types depend on it: a visit, an ANC pregnancy, a DHIS2 return and a
+         * delivery all name their heading fields `visit.status`,
+         * `pregnancy.edd`, `return.period` — because the cloud answers those
+         * details as a bundle keyed by the thing being shown. This node answers
+         * one record, so the same field arrives as plain `status`.
+         *
+         * Before the fallback, every field at the top of those four records drew
+         * `record['visit.status']`, which is undefined here: an em dash under a
+         * label reading "Visit.status", on a record whose row carried the value
+         * all along. The declaration cannot be edited to fix it — the head names
+         * are GENERATED from the cloud — so the reader has to give way.
+         */
+        tests.Add("console", "a record's heading reads a dotted cloud field off the flat row", () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            Assert.Contains(js, "function field(column)");
+            Assert.Contains(js, "function valueOf(record, column)");
+
+            // THE HEAD MUST GO THROUGH BOTH. A fallback nothing calls is a
+            // fallback that does not exist, and this is the one block that has
+            // to call it — the grid names its own columns and the panels name
+            // theirs.
+            var head = Block(js, "function renderRecord");
+
+            Assert.Contains(head, "valueOf(record, column)");
+            Assert.Contains(head, "heading(field(column))");
+
+            // AND IT IS A FALLBACK, NOT A REWRITE: a record that really carries
+            // the dotted key keeps it.
+            Assert.Contains(
+                Block(js, "function valueOf"),
+                "if (record[column] !== undefined) { return record[column]; }");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("console", "a bill, a receipt, a prescription and a till all offer a Print button", () =>
+        {
+            var js = Code(Read("ui/console.js"));
+            var table = Block(js, "var PRINTABLE");
+
+            // ── EACH DOCUMENT ON ITS OWN RECORD ────────────────────────────
+            //
+            // A receipt is keyed on the PAYMENT and not the bill: a part-paid
+            // bill has several, each with its own copy count, and keying them
+            // on the bill would stamp the second payment's receipt DUPLICATE.
+            Assert.Contains(table, "'/bills/' + encodeURIComponent(id) + '/invoice'");
+            Assert.Contains(table, "'/payments/' + encodeURIComponent(id) + '/receipt'");
+            Assert.Contains(table, "'/prescriptions/' + encodeURIComponent(id) + '/print'");
+            Assert.Contains(table, "'/shifts/' + encodeURIComponent(id) + '/summary'");
+
+            // ── IT IS DRAWN IN BOTH PLACES THE CASHIER LOOKS ───────────────
+            //
+            // The change request puts it on the LIST. A button only on the
+            // record would mean opening every bill to print it.
+            Assert.Contains(Block(js, "function grid"), "head.appendChild(el('th', 'col-print', 'Print'));");
+            Assert.Contains(Block(js, "function renderRecord"), "printButton(kind, view.record.id, false)");
+
+            // ── AND NOT ON A ROW SOMEBODY REVERSED ─────────────────────────
+            //
+            // A receipt for a voided payment is a document the hospital has
+            // withdrawn; handing one over is worse than having no button.
+            Assert.Contains(Block(js, "function grid"), "if (!row.is_voided) { cell.appendChild(printButton(");
+
+            // ── PRESSING IT MUST NOT NAVIGATE ──────────────────────────────
+            //
+            // The row itself opens the record, so without this the cashier
+            // would leave the list and the toast confirming the print would
+            // land on another screen.
+            Assert.Contains(Block(js, "function printButton"), "event.stopPropagation();");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("console", "a list says when, in the hospital's own time and its own word", () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            // ── THE COLUMN IS THERE AT ALL ─────────────────────────────────
+            //
+            // Item 6 asked for the date and time on "patient grids, visit lists
+            // and alerts". The node draws whatever the cloud's `row.meta`
+            // names, so this is really a check on the generated manifest: a
+            // regeneration that dropped it would leave the lists silent.
+            foreach (var screen in new[] { "patients", "visits", "notifications" })
+            {
+                var row = Hospital.Screens.Application.DeclarationLoader.Current.Screens[screen].Row;
+
+                Assert.NotNull(row);
+                Assert.True(
+                    row!.Meta.Contains("created_at", StringComparer.Ordinal),
+                    $"the {screen} list no longer says when a row was recorded.");
+            }
+
+            // ── AND IT IS READ IN THE CLINIC'S OWN TIME ────────────────────
+            //
+            // Every stamp this node stores is UTC. Printed raw it puts a
+            // Kampala desk three hours in the past, which is the exact question
+            // the column was added to answer.
+            Assert.Contains(Block(js, "function cellText"), "STAMP.test(value)");
+            Assert.Contains(Block(js, "function stampText"), "toLocaleTimeString");
+            Assert.Contains(Block(js, "function stampText"), "parseUtc(value)");
+
+            // The match is the stored shape, not a column name: `SELECT t.*`
+            // means a column the cloud adds tomorrow arrives untouched, and a
+            // name list would be one migration behind for ever.
+            Assert.Contains(js, "var STAMP = /^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$/;");
+
+            // ── "RECORDED", NOT "CREATED AT" ───────────────────────────────
+            //
+            // A patient was not created, they were registered. The cloud chose
+            // one word true of a patient, a visit and an alert alike.
+            Assert.Contains(Block(js, "var HEADINGS"), "created_at: 'Recorded'");
+            Assert.Contains(Block(js, "function heading"), "HEADINGS[column]");
+
+            // AND IT DID NOT TAKE A NAME ALREADY IN USE. `var LABELS` is the
+            // queue-tile table at the top of this file and both live in one
+            // IIFE scope, so a second `var LABELS` would silently replace it —
+            // the tiles would then be labelled with column headings.
+            Assert.Equal(1, Regex.Matches(js, @"\bvar LABELS\b").Count,
+                "two top-level `var LABELS` declarations share one scope; the later one wins.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("console", "the alert count is the alerts screen's own query, and rings on a rise", () =>
+        {
+            var js = Code(Read("ui/console.js"));
+
+            // ── ONE DEFINITION OF "UNREAD, FOR ME" ─────────────────────────
+            //
+            // The badge asks the notifications SCREEN for one row and reads its
+            // total. A second counting query would be a second copy of that
+            // sentence, and the two drift — which is the fault the cloud
+            // measured, a badge stuck at fifty because it counted a page.
+            Assert.Contains(
+                Block(js, "function refreshAlerts"),
+                "'/console/screens/notifications?page=1&size=1'");
+
+            // AND THAT QUERY REALLY IS SCOPED TO THE PERSON AND TO UNREAD, so
+            // the badge cannot be counting the whole table.
+            var spec = Hospital.Screens.Application.DeclarationLoader.Current.Queries["notifications"];
+
+            Assert.NotNull(spec.Where);
+            Assert.Contains(spec.Where!, "read_at is null");
+            Assert.Contains(spec.Where!, ":user");
+
+            // ── THE SOUND IS A RISE, NOT A STATE ───────────────────────────
+            //
+            // Never on the first value: a console opened to four waiting alerts
+            // is reading a list, not being interrupted, and a chime every time
+            // the tab is reopened is how the sound gets turned off for good.
+            var show = Block(js, "function showAlertCount");
+
+            Assert.Contains(show, "if (was !== null && unread > was) { chime(); }");
+            Assert.Contains(Block(js, "function loadNav"), "alertState.seen = null;");
+
+            // ── A FAILED POLL IS NOT AN EMPTY QUEUE ────────────────────────
+            //
+            // Zeroing the badge in the catch would tell a nurse her alerts were
+            // clear because a request timed out.
+            Assert.True(
+                !Block(js, "function refreshAlerts").Contains("showAlertCount(0)", StringComparison.Ordinal),
+                "a failed alert poll clears the badge, which reads as 'nothing waiting'.");
+
+            // ── AND THE SOUND IS SYNTHESISED, NOT FETCHED ──────────────────
+            //
+            // No node asset may reach the internet, and a .wav would be a
+            // fourth file to embed and serve for a third of a second of sound.
+            Assert.Contains(Block(js, "function chime"), "createOscillator()");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("console", "the sidebar names the hospital by its short name", () =>
+        {
+            var js = Code(Read("ui/console.js"));
+            var where = Block(js, "function rememberWhere");
+
+            // THE ORDER IS THE WHOLE FIX. `short` first, `name` only as the
+            // fallback for a cloud older than plugin v1.9.0 — the other way
+            // round is the bug item 10 reported, a 240px menu holding "Red Sea
+            // Specialized Medical Service".
+            Assert.Contains(where, "block.short || block.name");
+
+            // AND A CLOUD THAT SENDS NEITHER MUST NOT THROW ON THE SIGN-IN
+            // PATH, which is the one action nobody at a desk can work around.
+            Assert.Contains(Block(js, "function settingBlock"), "return {};");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("console", "the hospital picks the colour, the machine picks the brightness", () =>
+        {
+            var js = Code(Read("ui/console.js"));
+            var css = Read("ui/console.css");
+
+            // ── FOUR NAMES, THE CLOUD'S, CLOSED AT BOTH ENDS ───────────────
+            foreach (var scheme in new[] { "slate", "maroon", "blue", "green" })
+            {
+                Assert.Contains(css, "[data-scheme=\"" + scheme + "\"]");
+            }
+
+            Assert.Contains(js, "var SCHEMES = ['slate', 'maroon', 'blue', 'green'];");
+
+            // The set is re-checked before it reaches the attribute: an unknown
+            // name would leave the menu painted with tokens nothing defines,
+            // which is invisible writing rather than a wrong colour.
+            Assert.Contains(
+                Block(js, "function applyScheme"),
+                "if (SCHEMES.indexOf(name) < 0) { root.removeAttribute('data-scheme'); }");
+
+            // ── THE TWO SETTINGS DO NOT COLLIDE ────────────────────────────
+            //
+            // light/dark is this machine's and lives on data-theme; the
+            // hospital's colour is data-scheme. One attribute for both would
+            // mean the cloud could overrule a night nurse, or she could
+            // overrule the hospital's identity.
+            Assert.Contains(Block(js, "function applyTheme"), "data-theme");
+            Assert.True(
+                !Block(js, "function applyScheme").Contains("data-theme", StringComparison.Ordinal),
+                "the hospital's colour is being written to data-theme, which is the machine's "
+                    + "own light/dark setting.");
+
+            // ── AND THE SIDEBAR ACTUALLY SPENDS THE TOKENS ─────────────────
+            //
+            // Four blocks nothing reads is a setting that silently does
+            // nothing, which is the failure mode this whole seam exists to
+            // avoid: `.side` was the WinForms white of every other panel.
+            Assert.Contains(css, "background: var(--side-bg);");
+            Assert.Contains(css, "color: var(--side-ink);");
+
+            // Turning it off in the cloud has to reach the branch: the last
+            // colour we were told about would leave one machine maroon for as
+            // long as nobody reinstalled it.
+            Assert.Contains(
+                Block(js, "function rememberScheme"),
+                "else { localStorage.removeItem(SCHEME_KEY); }");
+
+            return Task.CompletedTask;
+        });
+
         tests.Add("console", "the console's search ceiling is the repository's", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();
@@ -496,6 +742,121 @@ public static class ConsoleTests
                         + "nothing from the internet — the node exists for the days there is none.");
                 }
             }
+        });
+
+        /*
+         * ── THE FIRST-OPEN SETUP SCREEN ───────────────────────────────────
+         *
+         * EVERY BOX ON IT IS WIRED THROUGH AN ID, and an id is the one kind of
+         * reference nothing checks: a renamed input makes $('port') return null,
+         * and the failure is a save that silently leaves one setting out — a
+         * node bound to a port nobody chose, which looks exactly like a node
+         * that was configured correctly. There is no compiler on this seam, so
+         * there is a test on it.
+         */
+        tests.Add("console", "every box the setup screen reads exists in its markup", async () =>
+        {
+            await Task.CompletedTask;
+
+            var html = Read("ui/setup.html");
+            var js = Code(Read("ui/setup.js"));
+
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Match match in Regex.Matches(html, @"id=""([a-z0-9-]+)"""))
+            {
+                ids.Add(match.Groups[1].Value);
+            }
+
+            var read = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (Match match in Regex.Matches(js, @"\$\('([a-z0-9-]+)'\)"))
+            {
+                read.Add(match.Groups[1].Value);
+            }
+
+            Assert.True(read.Count >= 20, $"Only {read.Count} element(s) were parsed; the scanner has drifted.");
+
+            foreach (var id in read)
+            {
+                Assert.True(
+                    ids.Contains(id),
+                    $"setup.js reads [{id}] and setup.html has no element with that id. "
+                    + "A box was renamed on one side only, and the setting it carries is silently dropped.");
+            }
+
+            // AND THE OTHER DIRECTION, for the fields: a box drawn and never
+            // read is a question the person answers and the node never hears.
+            foreach (Match match in Regex.Matches(js, @"\['([a-z0-9-]+)', '(HMS_[A-Z_]+)'\]"))
+            {
+                Assert.True(
+                    ids.Contains(match.Groups[1].Value),
+                    $"The field table maps [{match.Groups[1].Value}] to {match.Groups[2].Value}, "
+                    + "and no such box exists.");
+            }
+        });
+
+        tests.Add("console", "every URL the setup screen calls is a setup route", async () =>
+        {
+            await Task.CompletedTask;
+
+            var table = SetupApi.Build(new SetupService(
+                Path.Combine(Path.GetTempPath(), "hms-setup-routes.env"),
+                problems: () => []));
+
+            var js = Code(Read("ui/setup.js"));
+
+            var calls = new List<(string Method, string Path)>();
+
+            foreach (Match match in Regex.Matches(js, @"send\('(GET|POST)', '(/[^']+)'"))
+            {
+                calls.Add((match.Groups[1].Value, match.Groups[2].Value));
+            }
+
+            Assert.True(calls.Count >= 4, $"Only {calls.Count} call(s) were parsed; the scanner has drifted.");
+
+            foreach (var (method, path) in calls)
+            {
+                Assert.True(
+                    table.Match(method, path).Found,
+                    $"The setup screen calls [{method} {path}] and no route matches it.");
+            }
+
+            // AND THE CLINICAL API IS NOT THERE AT ALL. Setup runs with no
+            // database open, so a route that reached one would be answering from
+            // a branch nobody has chosen yet.
+            foreach (var path in new[] { "/api/hms/screens/patients", "/api/hms/auth/login", "/api/node/printers" })
+            {
+                Assert.False(
+                    table.Match("GET", path).Found || table.Match("POST", path).Found,
+                    $"The setup surface serves [{path}]. It must serve the form and nothing else.");
+            }
+        });
+
+        /*
+         * NOTHING IS REMEMBERED IN THE BROWSER, and this is the one screen where
+         * that is a rule rather than a preference: the two things it handles —
+         * a branch's sync key and an administrator's password — are the two
+         * credentials this node is least entitled to keep. The console stores a
+         * token and a colour; setup stores nothing.
+         */
+        tests.Add("console", "the setup screen keeps no secret in the browser", async () =>
+        {
+            await Task.CompletedTask;
+
+            var js = Code(Read("ui/setup.js"));
+
+            foreach (var store in new[] { "localStorage", "sessionStorage", "document.cookie", "indexedDB" })
+            {
+                Assert.False(
+                    js.Contains(store, StringComparison.Ordinal),
+                    $"setup.js uses {store}. This screen handles a branch key and an "
+                    + "administrator's password; neither may outlive the request it was typed for.");
+            }
+
+            // THE PASSWORD IS DROPPED ONCE IT HAS BOUGHT THE LIST, in the script
+            // itself, so a screen somebody walked away from is not holding one.
+            Assert.Contains(js, "$('password').value = ''");
         });
 
         tests.Add("console", "the content policy forbids inline script and style", async () =>

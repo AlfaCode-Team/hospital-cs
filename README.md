@@ -59,7 +59,7 @@ project can currently make.
 | A clinic PC, Windows 64-bit | `HospitalNode-*-x64.msi` | The service installed, configured and started |
 | Windows, no installer wanted | `hospital-node-*-win-x64.zip` | The files; register it yourself with `Hospital.Node.exe install` |
 | Windows on ARM | `hospital-node-*-win-arm64.zip` | As above. There is no arm64 MSI — see [installer/windows](installer/windows/README.md) |
-| Just the program | `Hospital.Node-*-win-x64.exe` | The node itself, **not an installer**. Double-clicked with no settings it writes a `.env` beside itself and tells you what to put in it |
+| Just the program | `Hospital.Node-*-win-x64.exe` | The node itself, **not an installer**. Double-clicked with no settings it opens the setup screen in a browser |
 | Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` | `/opt`, a systemd unit, a service account, a conffile at `/etc/hkm-hospital-node/.env` |
 | Any other Linux | `hospital-node-*-linux-*.tar.gz` | The files and [a unit to copy](packaging/linux/hkm-hospital-node.service) |
 | macOS | `hkm-hospital-node-*-osx-arm64.pkg` | `/usr/local`, plus `hospital-node` on the PATH |
@@ -68,6 +68,40 @@ project can currently make.
 refuses to run rather than guess which hospital it belongs to, so the Windows
 installer asks for it on its own page, the `.deb` tells you where to put it and
 declines to start the service, and the `.pkg` prints the three commands.
+
+### First open: the setup screen
+
+**A node nobody has configured serves a form instead of refusing.** Start it and
+it prints what is missing, then opens a setup screen at the address it would
+have served the console on — `http://127.0.0.1:8787`. Fill in the cloud's
+address and this branch's sync key, press **Test the connection**, sign in as an
+administrator to **pick the branch from the real list**, check the database
+location and the port, and save. The node writes its own `.env` at 0600 and
+tells you to restart it.
+
+Everything on that screen can also be loaded from a prepared `.env` — choose the
+file or paste it — and whatever you then type wins over the file.
+
+`Hospital.Node setup` opens the same screen at any time, which is how a hospital
+that moved its cloud or re-keyed a branch changes those settings without a text
+editor.
+
+Three things it deliberately does not do:
+
+- **It never opens the branch database.** A database created here would be
+  stamped with a branch id nobody has chosen yet, and every row written into it
+  afterwards would belong to a branch that does not exist.
+- **It binds loopback whatever `HMS_HTTP_BIND` says.** It accepts a branch key
+  and an administrator's password, and it is unauthenticated because it is where
+  the first credential comes from.
+- **It never shows a secret.** It is told that a sync key *is* set, not what it
+  is, so a screenshot of it in a support ticket leaks nothing. An empty key box
+  on save leaves whatever key is already on file.
+
+**A service still refuses to start.** Under the Windows service manager and
+launchd there is nobody to fill in a form, and a process that stayed up serving
+one would report itself as running while the branch did not exist — so there the
+exit code and the message are exactly as they were.
 
 ### The Windows installer
 
@@ -121,6 +155,7 @@ cp .env.example .env && chmod 600 .env   # then edit it — see Configuration
 #   HMS_SYNC_KEY       this branch's sync key
 
 dotnet run --project src/Hospital.Node -- check         # configuration + local store
+dotnet run --project src/Hospital.Node -- setup        # or fill it in in a browser
 dotnet run --project src/Hospital.Node                  # serve, and sync on a timer
 ```
 
@@ -698,6 +733,16 @@ Said plainly, because the gap matters more than the parts that work:
   managing branches, rotas, leave — all of it is the cloud's. For passwords it is
   not even a choice: this node holds no hash to change. `ScopeTests` reads the
   module manifests and fails if an administrative action appears.
+- **No till lifecycle.** A shift cannot be opened, closed or extended from a
+  branch, so `bill.pay` — which the node *does* carry out — writes a payment with
+  no shift on it, and those payments reconcile in the cloud against the cloud's
+  own shift. The reason is not a missing column: which shift a moment belongs to
+  is arithmetic over the hospital's day and night start times, and a night shift
+  crossing midnight keeps the date it *started*; closing a till counts the drawer
+  against the shift's own takings, which is a sum rather than a field; and an
+  extension corrects a row its form names rather than creating one. All three are
+  refused by name in `ActionPlanner.Policy`, so the console greys the button and
+  says why.
 - **Not yet run against the real cloud.** Sign-in and the sync protocol are
   exercised end to end against a stub cloud on loopback that answers the
   documented shapes — including a real first-login download, the credential

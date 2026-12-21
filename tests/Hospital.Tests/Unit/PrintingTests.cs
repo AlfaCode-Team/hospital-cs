@@ -812,6 +812,7 @@ public static class PrintingTests
             patients,
             new VisitRepository(fixture.Database),
             new PrintLogRepository(fixture.Database),
+            new DocumentRepository(fixture.Database),
             new SettingsRepository(fixture.Database),
             registry,
             new PrintQueue(fixture.Database, fixture.Clock),

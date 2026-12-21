@@ -87,18 +87,35 @@
       learn about a one-word attribute.
       ════════════════════════════════════════════════════════════════════
     -->
-    <Property Id="HMS_BRANCH_ID" Secure="yes" />
-    <Property Id="HMS_BRANCH_CODE" Secure="yes" Value="LOCAL" />
     <!--
-      PRE-FILLED WITH PRODUCTION. Every branch dials the same cloud; what
-      differs per node is the branch id and the sync key. Pre-filling it means
-      a silent install names two values instead of three, and the dialog shows
-      the right answer rather than an empty box an operator has to be told
-      about. Pass the property to override it for a staging cloud.
+      NOT ONE OF THESE CARRIES A Value, AND THAT IS THE WHOLE FIX.
+
+      Until December 2026 five of them did: LOCAL, https://hkm-hsm.com, 8787,
+      loopback, and the ProgramData path. It read as a kindness — the dialog
+      came up filled in, and a silent install named two values instead of
+      seven. What it actually did was make every UPGRADE overwrite a working
+      branch.
+
+      A major upgrade re-runs msiexec with none of the original properties, so
+      each of these came back as its DEFAULT, and the installer passed that
+      default to configure.ps1 as though an operator had typed it. The script's
+      own guard — "anything left empty keeps what the existing file says" —
+      could never fire, because nothing was ever empty. A branch installed as
+      KLA on port 9000 came back as LOCAL on 8787, and because HMS_DB_PATH is
+      derived from the branch code, the node then opened data\local.sqlite and
+      came up with an empty database while data\kla.sqlite sat untouched beside
+      it. Nothing was destroyed and everything looked lost.
+
+      So the defaults moved one property to the right, onto the HMS_PREV_*
+      twins below, where AppSearch can overwrite them with what the last
+      install actually used. The order that falls out is the one you would ask
+      for: COMMAND LINE beats the REMEMBERED value beats the DEFAULT.
     -->
-    <Property Id="HMS_SYNC_PEER_URL" Secure="yes" Value="https://hkm-hsm.com" />
-    <Property Id="HMS_HTTP_PORT" Secure="yes" Value="8787" />
-    <Property Id="HMS_HTTP_BIND" Secure="yes" Value="loopback" />
+    <Property Id="HMS_BRANCH_ID" Secure="yes" />
+    <Property Id="HMS_BRANCH_CODE" Secure="yes" />
+    <Property Id="HMS_SYNC_PEER_URL" Secure="yes" />
+    <Property Id="HMS_HTTP_PORT" Secure="yes" />
+    <Property Id="HMS_HTTP_BIND" Secure="yes" />
 
     <!--
       Hidden="yes" puts this in MsiHiddenProperties, so a verbose install log
@@ -117,7 +134,146 @@
       that really works, and the last place on the disk anyone would look for a
       hospital's only copy of its records, or point a backup at.
     -->
-    <Property Id="HMS_DATA_ROOT" Secure="yes" Value="C:\ProgramData\HKM Hospital" />
+    <Property Id="HMS_DATA_ROOT" Secure="yes" />
+
+    <!--
+      ════════════════════════════════════════════════════════════════════
+      WHAT THE LAST INSTALL CHOSE — the remember-property pattern.
+
+      Each twin below carries the DEFAULT for its setting and a registry search
+      for the value the previous install wrote. AppSearch runs the search and
+      overwrites the twin when the key is there; when it is not — a first
+      install — the twin keeps its default. The recall actions further down
+      then copy the twin into the real property, but ONLY where the real one is
+      still empty, which is to say only where nobody passed it on the command
+      line.
+
+      WHY A TWIN AND NOT A SEARCH ON THE PROPERTY ITSELF. AppSearch is
+      sequenced after msiexec has taken its arguments, and it overwrites what
+      it finds there: searching HMS_HTTP_PORT directly would make
+      `msiexec /i … HMS_HTTP_PORT=9100` silently lose to the remembered 8787,
+      which is a worse bug than the one being fixed. The twin is never
+      something an operator sets, so AppSearch may have it.
+
+      THE SYNC KEY IS DELIBERATELY NOT HERE. It is the credential that
+      authenticates this branch to the cloud, and a credential does not belong
+      in a registry key that every account on the machine can read — .env is
+      locked to SYSTEM and the administrators for exactly that reason. It
+      survives an upgrade by a different route: it has no default, so nothing
+      is passed, so configure.ps1 keeps what .env already says. The dialog says
+      as much next to the box.
+
+      NOT VERIFIED BY AN INSTALL — like everything else in this file.
+      ════════════════════════════════════════════════════════════════════
+    -->
+    <!--
+      FOUR OF THE SIX CARRY NO DEFAULT EVEN HERE, AND THAT IS NOT AN OVERSIGHT.
+
+      The memo in the registry is written by THIS version onwards. Every node
+      already in a clinic was installed by 0.1.0 or 0.2.0, which wrote no such
+      key, so the first upgrade onto this installer searches and finds nothing.
+      If the twin then supplied a built-in default, that upgrade would reset
+      the very settings this change exists to protect — the bug would be fixed
+      for every install except all the ones that exist.
+
+      An empty twin leaves the real property empty, nothing is passed, and
+      configure.ps1 falls back on .env, which has survived on disk the whole
+      time. So the existing estate is carried by .env, and the registry memo
+      takes over from the upgrade after this one. The two agree; the memo is
+      only ever faster.
+
+      WHICH TWO KEEP A DEFAULT, AND WHY ONLY THOSE TWO.
+
+      HMS_HTTP_PORT, because the Start-menu shortcut's target is formatted at
+      install time — util:InternetShortcut Target="http://127.0.0.1:[…]/" —
+      and an empty port would write http://127.0.0.1:/ into a .lnk that cannot
+      be fixed by editing .env afterwards. HMS_HTTP_BIND, because loopback is
+      the closed setting: inheriting it by accident costs reachability, never
+      exposure. Both are visible, both are recoverable, and neither decides
+      where the database is.
+
+      The other four are the dangerous ones. HMS_BRANCH_CODE feeds the slug
+      that HMS_DB_PATH is built from, so a default resets which SQLite file the
+      node opens. HMS_BRANCH_ID names the hospital every row is stamped with.
+      HMS_SYNC_PEER_URL defaulting to production would point a STAGING branch
+      at the real cloud on upgrade and push test patients into it.
+      HMS_DATA_ROOT is the directory the database lives in, and configure.ps1
+      can reconstruct it from the HMS_DB_PATH already in .env — which is
+      strictly better than any guess an installer could make.
+    -->
+    <Property Id="HMS_PREV_BRANCH_ID">
+      <RegistrySearch Id="PrevBranchId" Root="HKLM"
+                      Key="Software\AlfaCode Team\HKM Hospital Node"
+                      Name="BranchId" Type="raw" />
+    </Property>
+    <Property Id="HMS_PREV_BRANCH_CODE">
+      <RegistrySearch Id="PrevBranchCode" Root="HKLM"
+                      Key="Software\AlfaCode Team\HKM Hospital Node"
+                      Name="BranchCode" Type="raw" />
+    </Property>
+    <Property Id="HMS_PREV_SYNC_PEER_URL">
+      <RegistrySearch Id="PrevSyncPeerUrl" Root="HKLM"
+                      Key="Software\AlfaCode Team\HKM Hospital Node"
+                      Name="SyncPeerUrl" Type="raw" />
+    </Property>
+    <Property Id="HMS_PREV_DATA_ROOT">
+      <RegistrySearch Id="PrevDataRoot" Root="HKLM"
+                      Key="Software\AlfaCode Team\HKM Hospital Node"
+                      Name="DataRoot" Type="raw" />
+    </Property>
+    <Property Id="HMS_PREV_HTTP_PORT">
+      <RegistrySearch Id="PrevHttpPort" Root="HKLM"
+                      Key="Software\AlfaCode Team\HKM Hospital Node"
+                      Name="HttpPort" Type="raw" />
+    </Property>
+    <Property Id="HMS_PREV_HTTP_BIND">
+      <RegistrySearch Id="PrevHttpBind" Root="HKLM"
+                      Key="Software\AlfaCode Team\HKM Hospital Node"
+                      Name="HttpBind" Type="raw" />
+    </Property>
+
+    <!--
+      NOT ONE TWIN CARRIES A Value, INCLUDING THE TWO THAT HAVE A DEFAULT.
+
+      Whether WiX permits Property/@Value beside a search child could not be
+      established off Windows — the compiler stops at WIX0389 here long before
+      it would say so, and the root Directory.Build.props sets
+      TreatWarningsAsErrors, so a warning nobody can reproduce locally is a
+      failed release. The port and bind defaults are therefore applied by two
+      more type-51 actions instead, sequenced AFTER the recalls, each firing
+      only if the recall left the property empty. Same result, no attribute
+      whose legality is a guess, and the precedence is readable in the
+      sequence table rather than inferred from a search that quietly lost.
+    -->
+    <CustomAction Id="DefaultHttpPort" Property="HMS_HTTP_PORT"
+                  Value="8787" Execute="firstSequence" />
+    <CustomAction Id="DefaultHttpBind" Property="HMS_HTTP_BIND"
+                  Value="loopback" Execute="firstSequence" />
+
+    <!--
+      TYPE 51, ONE PER SETTING. Each sets a property from a formatted value and
+      does nothing else, so each is safe in the UI sequence as well as the
+      execute sequence — which it has to be, because the dialog reads these
+      properties to fill its boxes and a /qn install never runs the UI
+      sequence at all. Execute="firstSequence" is what stops the second
+      scheduling from undoing an operator's typing: it runs in whichever
+      sequence comes first and is skipped in the other.
+
+      `NOT HMS_…` is true for an empty or unset property, so the condition
+      reads "only if nobody gave me one".
+    -->
+    <CustomAction Id="RecallBranchId" Property="HMS_BRANCH_ID"
+                  Value="[HMS_PREV_BRANCH_ID]" Execute="firstSequence" />
+    <CustomAction Id="RecallBranchCode" Property="HMS_BRANCH_CODE"
+                  Value="[HMS_PREV_BRANCH_CODE]" Execute="firstSequence" />
+    <CustomAction Id="RecallSyncPeerUrl" Property="HMS_SYNC_PEER_URL"
+                  Value="[HMS_PREV_SYNC_PEER_URL]" Execute="firstSequence" />
+    <CustomAction Id="RecallHttpPort" Property="HMS_HTTP_PORT"
+                  Value="[HMS_PREV_HTTP_PORT]" Execute="firstSequence" />
+    <CustomAction Id="RecallHttpBind" Property="HMS_HTTP_BIND"
+                  Value="[HMS_PREV_HTTP_BIND]" Execute="firstSequence" />
+    <CustomAction Id="RecallDataRoot" Property="HMS_DATA_ROOT"
+                  Value="[HMS_PREV_DATA_ROOT]" Execute="firstSequence" />
 
     <!-- ── Where the files land ────────────────────────────────────────── -->
     <StandardDirectory Id="ProgramFiles64Folder">
@@ -168,10 +324,40 @@
                      Name="installed" Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
+    <!--
+      THE SETTINGS, WRITTEN WHERE THE NEXT UPGRADE CAN FIND THEM.
+
+      This is the other half of the remember-property pattern: the searches
+      above find nothing unless somebody puts it here. [PROPERTY] in a
+      RegistryValue is formatted at install time, so each row records what this
+      install actually used — including values that came from the searches
+      themselves, which is what carries a setting across upgrade after upgrade.
+
+      .env REMAINS THE SOURCE OF TRUTH; this is a memo, not a second copy. The
+      node never reads these keys — it reads .env, which configure.ps1 writes
+      and locks down. If the two ever disagree, .env is right and this is
+      stale, which is harmless: a stale memo only ever pre-fills a box that an
+      operator can retype.
+
+      NO SYNC KEY. See the note on the twins above.
+    -->
+    <Component Id="RememberedSettings" Directory="INSTALLFOLDER"
+               Guid="C5B4E0A2-7F31-4D68-9A5E-1C8B3D6F2704">
+      <RegistryKey Root="HKLM" Key="Software\AlfaCode Team\HKM Hospital Node">
+        <RegistryValue Name="BranchId"    Type="string" Value="[HMS_BRANCH_ID]" KeyPath="yes" />
+        <RegistryValue Name="BranchCode"  Type="string" Value="[HMS_BRANCH_CODE]" />
+        <RegistryValue Name="SyncPeerUrl" Type="string" Value="[HMS_SYNC_PEER_URL]" />
+        <RegistryValue Name="HttpPort"    Type="string" Value="[HMS_HTTP_PORT]" />
+        <RegistryValue Name="HttpBind"    Type="string" Value="[HMS_HTTP_BIND]" />
+        <RegistryValue Name="DataRoot"    Type="string" Value="[HMS_DATA_ROOT]" />
+      </RegistryKey>
+    </Component>
+
     <Feature Id="Main" Title="HKM Hospital branch node" Level="1">
       <ComponentGroupRef Id="PublishedFiles" />
       <ComponentRef Id="ConfigureScript" />
       <ComponentRef Id="ConsoleShortcut" />
+      <ComponentRef Id="RememberedSettings" />
     </Feature>
 
     <!--
@@ -248,7 +434,44 @@
                   ExeCommand="&quot;[INSTALLFOLDER]Hospital.Node.exe&quot; uninstall"
                   Execute="deferred" Impersonate="no" Return="ignore" />
 
+    <!--
+      THE RECALL ACTIONS GO IN BOTH SEQUENCES, ANCHORED TO AppSearch.
+
+      After="AppSearch" and not a number, because the anchor is the point: the
+      twins are meaningless until the search has run. Anchoring by name also
+      means that if AppSearch were ever absent from a sequence the LINK fails
+      on the Windows runner with the action unscheduled, which is the failure
+      this file wants — a silent misordering would ship an installer that
+      quietly reset a hospital's settings, and nobody here can install an MSI
+      to find out.
+
+      AppSearch is in InstallUISequence today because WixUI puts it there. It
+      reaches InstallExecuteSequence only because the searches above exist;
+      before them there was no AppSearch table and no reason for the action.
+      Check both sequences in the built MSI after changing anything here:
+        msiinfo export HospitalNode-*.msi InstallExecuteSequence
+    -->
+    <InstallUISequence>
+      <Custom Action="RecallBranchId"    After="AppSearch" Condition="NOT HMS_BRANCH_ID" />
+      <Custom Action="RecallBranchCode"  After="AppSearch" Condition="NOT HMS_BRANCH_CODE" />
+      <Custom Action="RecallSyncPeerUrl" After="AppSearch" Condition="NOT HMS_SYNC_PEER_URL" />
+      <Custom Action="RecallHttpPort"    After="AppSearch" Condition="NOT HMS_HTTP_PORT" />
+      <Custom Action="RecallHttpBind"    After="AppSearch" Condition="NOT HMS_HTTP_BIND" />
+      <Custom Action="RecallDataRoot"    After="AppSearch" Condition="NOT HMS_DATA_ROOT" />
+      <Custom Action="DefaultHttpPort"   After="RecallHttpPort" Condition="NOT HMS_HTTP_PORT" />
+      <Custom Action="DefaultHttpBind"   After="RecallHttpBind" Condition="NOT HMS_HTTP_BIND" />
+    </InstallUISequence>
+
     <InstallExecuteSequence>
+      <Custom Action="RecallBranchId"    After="AppSearch" Condition="NOT HMS_BRANCH_ID" />
+      <Custom Action="RecallBranchCode"  After="AppSearch" Condition="NOT HMS_BRANCH_CODE" />
+      <Custom Action="RecallSyncPeerUrl" After="AppSearch" Condition="NOT HMS_SYNC_PEER_URL" />
+      <Custom Action="RecallHttpPort"    After="AppSearch" Condition="NOT HMS_HTTP_PORT" />
+      <Custom Action="RecallHttpBind"    After="AppSearch" Condition="NOT HMS_HTTP_BIND" />
+      <Custom Action="RecallDataRoot"    After="AppSearch" Condition="NOT HMS_DATA_ROOT" />
+      <Custom Action="DefaultHttpPort"   After="RecallHttpPort" Condition="NOT HMS_HTTP_PORT" />
+      <Custom Action="DefaultHttpBind"   After="RecallHttpBind" Condition="NOT HMS_HTTP_BIND" />
+
       <!--
         STOP AND DEREGISTER BEFORE THE FILES MOVE. A running service holds its
         own exe open, so removing the files first produces the classic
@@ -284,6 +507,29 @@
     <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)assets/dialog.bmp" />
 
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <!--
+      ════════════════════════════════════════════════════════════════════
+      THIS LINE IS WHY THE SETTINGS PAGE EXISTS IN THE INSTALLER.
+
+      BranchSettingsDlg.wxs was written, compiled and shipped for five days
+      without ever appearing: it is a <Fragment>, and the WiX linker DROPS a
+      fragment that nothing references. Silently. No warning, no ICE, a clean
+      build and a 29 MB MSI with the page missing — so a double-clicked
+      install asked for a folder, asked for nothing else, and then failed in
+      ConfigureNode because no branch id had been given.
+
+      The README described the page the whole time, which is how it went
+      unnoticed: everything said the feature was there except the one table
+      that decides.
+
+      A FRAGMENT IS LINKED ONLY WHEN A SYMBOL IT DEFINES IS REFERENCED.
+      <UI Id="…"> defines a WixUI symbol; this UIRef references it. Add another
+      .wxs under installer/windows and it needs its own reference here, or it
+      will do exactly the same thing.
+      ════════════════════════════════════════════════════════════════════
+    -->
+    <UIRef Id="HmsBranchSettingsUI" />
 
   </Package>
 </Wix>

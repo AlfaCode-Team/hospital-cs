@@ -45,6 +45,7 @@ public sealed class ClinicalModule : ModuleBase
         container.BindInternal<VisitRepository>(r => new VisitRepository(r.Make<IDatabasePort>()));
         container.BindInternal<VitalsRepository>(r => new VitalsRepository(r.Make<IDatabasePort>()));
         container.BindInternal<PrintLogRepository>(r => new PrintLogRepository(r.Make<IDatabasePort>()));
+        container.BindInternal<DocumentRepository>(r => new DocumentRepository(r.Make<IDatabasePort>()));
 
         // READING hms_settings, WHICH NOTHING IN THIS NODE DID UNTIL PRINTING
         // NEEDED IT. The rows were arriving down the sync and being stored and
@@ -110,6 +111,7 @@ public sealed class ClinicalModule : ModuleBase
             r.Make<PatientRepository>(),
             r.Make<VisitRepository>(),
             r.Make<PrintLogRepository>(),
+            r.Make<DocumentRepository>(),
             r.Make<SettingsRepository>(),
             r.Make<PrinterRegistry>(),
             r.Make<PrintQueue>(),

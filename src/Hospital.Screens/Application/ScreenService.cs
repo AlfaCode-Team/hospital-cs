@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Ports;
 using Hospital.Data.Policy;
+using Hospital.Data.Settings;
 using Hospital.Screens.Api.Contracts;
 using Hospital.Screens.Domain;
 
@@ -62,7 +63,29 @@ public sealed class ScreenService : IScreenService
         var permit = await _permits.ForAsync(caller, cancellationToken).ConfigureAwait(false);
         var sections = new List<NavSection>();
 
-        foreach (var section in Declaration.Sections)
+        // ── THE ORDER THE MENU IS READ IN ───────────────────────────────────
+        //
+        // `Declaration.Sections` arrives sorted by the cloud's own `order`,
+        // which runs along the life of a patient — reception, ward, clinical,
+        // pharmacy. That is the right order for the hospital and the wrong one
+        // for a specialist: it puts a theatre nurse's own department below four
+        // others she never opens.
+        //
+        // So the cloud ranks before it orders, in `TenantConsole::nav()`, and
+        // this is that same ranking. The patient's-life order is kept WITHIN
+        // each rank, so a receptionist — who works across the whole path and
+        // therefore ranks every section she uses alike — sees no change at all.
+        //
+        // IT IS A STABLE SORT ON PURPOSE. `List.Sort` is not stable, and two
+        // sections of equal rank and equal order would then swap between two
+        // requests, which reads as a menu that will not sit still.
+        var ranked = Declaration.Sections
+            .Where(section => !section.Hidden)
+            .OrderBy(section => Rank(permit, section))
+            .ThenBy(section => section.Order)
+            .ToList();
+
+        foreach (var section in ranked)
         {
             var items = new List<NavItem>();
 
@@ -95,6 +118,65 @@ public sealed class ScreenService : IScreenService
         return new NavView(sections);
     }
 
+    /// <summary>
+    /// Where a section sits for this person: their landing, their job, or
+    /// somebody else's job that they may read.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Transcribed from the cloud's <c>TenantConsole::rankOf()</c>, including
+    /// the <c>order &lt; 20</c> test, which is how the cloud pins a section to
+    /// the top: Overview is 10, and Messages, Catalogues and Billing were moved
+    /// to 12, 14 and 16 by the 20 December change requests precisely so that
+    /// they land in this band. Reading the band off `order` rather than off a
+    /// list of ids is what makes that a cloud decision rather than a second one
+    /// taken here.
+    /// </para>
+    /// <para>
+    /// "Writes in" means <c>create</c>-or-better on ANY row of the section, not
+    /// every row: a blood bank officer holds <c>all</c> on the fridge and
+    /// <c>create</c> on donors, and one write makes the section hers. Ranking
+    /// on <c>all</c> before <c>create</c> is what keeps rank 1 a DEPARTMENT
+    /// rather than a list — a theatre nurse holds <c>create</c> in five
+    /// sections and <c>all</c> in exactly one.
+    /// </para>
+    /// <para>
+    /// A row with no module (the till, the inbox, the notice board) is
+    /// session-only and cannot make a section somebody's own. Every signed-in
+    /// person has those, so counting them would rank Messages as everybody's
+    /// job and float it above the work they actually do.
+    /// </para>
+    /// </remarks>
+    private static int Rank(Permit permit, Section section)
+    {
+        if (section.Order < 20)
+        {
+            return 0;
+        }
+
+        var best = 3;
+
+        foreach (var screen in section.Items)
+        {
+            if (string.IsNullOrEmpty(screen.Module))
+            {
+                continue;
+            }
+
+            if (permit.May(screen.Module, "all"))
+            {
+                return 1;
+            }
+
+            if (permit.May(screen.Module, "create"))
+            {
+                best = 2;
+            }
+        }
+
+        return best;
+    }
+
     public async Task<ListView> ListAsync(
         ListQuery query,
         Caller caller,
@@ -110,6 +192,8 @@ public sealed class ScreenService : IScreenService
 
         var (sql, parameters) = QueryBuilder.List(
             spec, _branchId, caller.UserId, query.Q, query.Page, query.Size, query.Voided, voidable);
+
+        await SettingsAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
 
         var rows = await _db.QueryAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
 
@@ -149,6 +233,8 @@ public sealed class ScreenService : IScreenService
         Require(permit, detail.Module, detail.Level);
 
         var (sql, parameters) = QueryBuilder.One(spec, _branchId, caller.UserId, query.Id);
+
+        await SettingsAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
 
         var row = await _db.QueryOneAsync(sql, parameters, cancellationToken).ConfigureAwait(false)
             ?? throw new KeyNotFoundException(
@@ -231,9 +317,50 @@ public sealed class ScreenService : IScreenService
             PanelRows,
             Voidable(spec.Query.Table));
 
+        await SettingsAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
+
         var rows = await _db.QueryAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
 
         return (rows.Select(Shape).ToList(), null);
+    }
+
+    /// <summary>
+    /// Bind the hospital's own settings that a screen's query asks for.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ONE SCREEN NEEDS ONE SETTING, so the read is conditional on the statement
+    /// naming it — the same bargain <see cref="QueryBuilder"/> strikes with
+    /// <c>:user</c>, and for the same two reasons: a settings query on every
+    /// screen open is a round trip nobody asked for, and Microsoft.Data.Sqlite
+    /// refuses a parameter the statement never mentions, so binding it
+    /// unconditionally would break the other ninety-nine.
+    /// </para>
+    /// <para>
+    /// IT IS READ HERE AND NOT COMPILED INTO THE SPEC. The deposit policy is a
+    /// row in <c>hms_settings</c> that arrives down the sync and changes under a
+    /// running node; a value folded into the query at boot would hold whatever
+    /// it was when the node started. And it is read through
+    /// <see cref="SettingsRepository"/> rather than with a subquery of its own,
+    /// because the narrowing — this branch's row, then the hospital-wide row,
+    /// then the default — is a rule worth having in exactly one place.
+    /// </para>
+    /// </remarks>
+    private async Task SettingsAsync(
+        string sql,
+        Dictionary<string, object?> parameters,
+        CancellationToken cancellationToken)
+    {
+        if (!sql.Contains(":release_percent", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var settings = await new SettingsRepository(_db)
+            .LoadAsync(_branchId, cancellationToken)
+            .ConfigureAwait(false);
+
+        parameters["release_percent"] = settings.DepositReleasePercent;
     }
 
     public async Task<FormView> FormAsync(

@@ -24,7 +24,15 @@
   -->
 
   <Fragment>
-    <UI>
+    <!--
+      THE Id IS NOT DECORATION — IT IS WHAT MAKES THIS FILE REACH THE MSI.
+      A fragment the linker cannot see a reference to is dropped without a
+      word, which is what happened to this page between 15 and 20 December
+      2026. <UI Id="…"> defines a WixUI symbol; Package.wxs holds the matching
+      <UIRef Id="HmsBranchSettingsUI" />. Rename one and you must rename both,
+      and the build will not tell you otherwise.
+    -->
+    <UI Id="HmsBranchSettingsUI">
       <Dialog Id="BranchSettingsDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
 
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
@@ -60,12 +68,23 @@
 
         <Control Id="BranchCodeLabel" Type="Text" X="20" Y="90" Width="320" Height="10"
                  Transparent="yes"
-                 Text="Branch &amp;code — the short one, used in patient numbers" />
+                 Text="Branch &amp;code — the short one, used in patient numbers (empty: LOCAL)" />
         <Control Id="BranchCodeEdit" Type="Edit" X="20" Y="101" Width="100" Height="18"
                  Property="HMS_BRANCH_CODE" Indirect="no" />
 
+        <!--
+          THIS BOX IS EMPTY ON A FIRST INSTALL AND FILLED ON AN UPGRADE, and
+          the label has to describe both. It used to read "production is
+          already filled in", which stopped being true when the MSI property
+          default was removed: a default here was indistinguishable from an
+          operator's answer and so pointed a STAGING branch at the real cloud
+          on every upgrade. configure.ps1 owns the default now — leave the box
+          alone and it writes the production address; it only ever sees what is
+          typed here.
+        -->
         <Control Id="PeerLabel" Type="Text" X="20" Y="125" Width="320" Height="10"
-                 Transparent="yes" Text="Cloud &amp;address (production is already filled in)" />
+                 Transparent="yes"
+                 Text="Cloud &amp;address — leave empty for the production cloud" />
         <Control Id="PeerEdit" Type="Edit" X="20" Y="136" Width="320" Height="18"
                  Property="HMS_SYNC_PEER_URL" Indirect="no" />
 
@@ -74,8 +93,17 @@
           shoulder of whoever is watching the install. The property itself is
           declared Hidden in Package.wxs, which is what keeps it out of a log.
         -->
+        <!--
+          THE KEY IS THE ONE SETTING THE INSTALLER DOES NOT REMEMBER, because
+          remembering it would mean a registry key every account can read. On
+          an upgrade this box therefore comes up EMPTY while the others are
+          filled in, which looks like a mistake unless the label says so.
+          Leaving it empty passes nothing, and configure.ps1 then keeps the key
+          already in .env — see the twins in Package.wxs.
+        -->
         <Control Id="KeyLabel" Type="Text" X="20" Y="160" Width="320" Height="10"
-                 Transparent="yes" Text="&amp;Sync key for this branch" />
+                 Transparent="yes"
+                 Text="&amp;Sync key for this branch — leave empty to keep the current one" />
         <Control Id="KeyEdit" Type="Edit" X="20" Y="171" Width="320" Height="18"
                  Property="HMS_SYNC_KEY" Password="yes" Indirect="no" />
 

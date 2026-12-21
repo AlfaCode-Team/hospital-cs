@@ -86,6 +86,44 @@ Anything left out keeps what the existing `.env` says. That is also what makes
 properties, and a script that wrote every value it was given would blank a
 working branch's identity on every patch.
 
+### What an upgrade remembers, and how
+
+That guard was defeated for the whole of 0.1.0 and 0.2.0, and it is worth
+knowing why, because the mechanism is easy to reintroduce. Five settings were
+declared as MSI properties **with a default** — `LOCAL`, `https://hkm-hsm.com`,
+`8787`, `loopback`, and the ProgramData path. A major upgrade therefore did not
+pass nothing; it passed those defaults, and `configure.ps1` cannot tell a
+default from an answer. Nothing was ever empty, so nothing was ever kept.
+
+The sharp end was the branch code. `HMS_DB_PATH` is built from its slug, so a
+branch installed as `KLA` came back as `LOCAL`, the node opened
+`data\local.sqlite` instead of `data\kla.sqlite`, and a clinic's console came up
+with no patients in it while `kla.sqlite` sat untouched beside it. Nothing was
+destroyed and everything looked lost.
+
+Two things fix it. The defaults moved off the real properties onto `HMS_PREV_*`
+twins, each carrying a registry search for what the last install wrote, and a
+type-51 action copies a twin into its property **only where that property is
+still empty** — so the order is command line, then remembered, then default. And
+the twins themselves carry no default, because the memo in the registry is
+written by this version onwards: a node installed by 0.1.0 or 0.2.0 has no such
+key, and a built-in default would have reset exactly the branches this change
+exists to protect. Those carry on `.env`, which never moved.
+
+| Setting | Default in the MSI | Why |
+|---|---|---|
+| `HMS_BRANCH_ID` | none | names the hospital every row is stamped with |
+| `HMS_BRANCH_CODE` | none | feeds the slug `HMS_DB_PATH` is built from |
+| `HMS_SYNC_PEER_URL` | none | a default would point a staging branch at production |
+| `HMS_DATA_ROOT` | none | `configure.ps1` reconstructs it from `HMS_DB_PATH` |
+| `HMS_HTTP_PORT` | `8787` | the Start-menu shortcut's target is formatted at install time |
+| `HMS_HTTP_BIND` | `loopback` | inheriting the closed setting costs reachability, never exposure |
+| `HMS_SYNC_KEY` | none, and never remembered | a credential does not belong in a registry key every account can read |
+
+The sync key is the one setting the installer deliberately forgets, which is why
+its box comes up empty on an upgrade while the others are filled in, and why the
+label says so. Leaving it empty keeps the key already in `.env`.
+
 ## Decisions worth knowing before you change something
 
 **The upgrade code is permanent.** `9360C34B-…` is the only thing telling

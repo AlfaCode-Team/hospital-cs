@@ -45,6 +45,35 @@
    */
   var THEME_KEY = 'hms.theme';
   var THEMES = ['auto', 'light', 'dark'];
+
+  /*
+   * ── THE HOSPITAL'S COLOUR, WHICH IS NOT THIS MACHINE'S ────────────────
+   *
+   * Item 13 of the 20 December change requests. Two settings that look alike
+   * and are not:
+   *
+   *   THEME_KEY  light / dark / auto. A property of THE MACHINE IN THE ROOM,
+   *              chosen by whoever is at it, kept in localStorage.
+   *   SCHEME_KEY slate / maroon / blue / green. A property of THE HOSPITAL,
+   *              chosen once in the cloud's Settings screen and arriving with
+   *              every sign-in as `settings.appearance.theme`.
+   *
+   * They compose on separate attributes — see the data-scheme note in
+   * console.css — so a night nurse may darken a maroon console without
+   * turning it grey.
+   *
+   * CACHED FOR THE SAME REASON THE HOSPITAL'S NAME IS: the sign-in card is
+   * drawn before anybody has logged in, and a console that repaints itself a
+   * second after the password is accepted looks like a fault. A colour is not
+   * a credential and not patient data.
+   *
+   * THE SET IS CLOSED HERE TOO. The cloud clamps it and re-checks the word
+   * before it reaches the attribute; this does the same rather than trusting
+   * it, because an unknown name would leave the sidebar painted with tokens
+   * nothing defines — a menu of invisible writing, not a wrong colour.
+   */
+  var SCHEME_KEY = 'hms.scheme';
+  var SCHEMES = ['slate', 'maroon', 'blue', 'green'];
   var THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
   var THEME_SAID = {
     auto: 'Colour scheme: following this machine. Change it.',
@@ -535,6 +564,44 @@
     button.setAttribute('aria-label', THEME_SAID[name]);
   }
 
+  /* The hospital's scheme, or '' for the console's own plain white menu. */
+  function currentScheme() {
+    var saved;
+    try { saved = localStorage.getItem(SCHEME_KEY) || ''; } catch (e) { saved = ''; }
+
+    return SCHEMES.indexOf(saved) >= 0 ? saved : '';
+  }
+
+  function applyScheme(name) {
+    var root = document.documentElement;
+
+    if (SCHEMES.indexOf(name) < 0) { root.removeAttribute('data-scheme'); }
+    else { root.setAttribute('data-scheme', name); }
+  }
+
+  /*
+   * Take the hospital's scheme from a sign-in and paint with it.
+   *
+   * A cloud that sends no `appearance` block CLEARS the remembered one rather
+   * than keeping it. Turning the scheme off in the hospital's settings has to
+   * reach every branch node, and "the last colour we were told about" would
+   * leave one machine maroon for as long as nobody reinstalled it.
+   */
+  function rememberScheme(login) {
+    if (!login) { return; }
+
+    var name = settingBlock(login, 'appearance').theme || '';
+
+    if (SCHEMES.indexOf(name) < 0) { name = ''; }
+
+    try {
+      if (name) { localStorage.setItem(SCHEME_KEY, name); }
+      else { localStorage.removeItem(SCHEME_KEY); }
+    } catch (e) { /* private mode */ }
+
+    applyScheme(name);
+  }
+
   function cycleTheme() {
     var next = THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length];
 
@@ -762,17 +829,45 @@
    */
   var WHERE_KEY = 'hms.where';
 
+  /*
+   * One block of the hospital's settings, as the cloud sent them.
+   *
+   * settings.<key> is a JSON STRING on the wire and not an object — the cloud
+   * stores one blob per settings key — so every reader has to parse. A missing
+   * key, a malformed blob and an older cloud that never sent it all have to
+   * come back as {} rather than throw: this runs on the sign-in path, which is
+   * the one action nobody at a reception desk can work around.
+   */
+  function settingBlock(login, key) {
+    try {
+      var raw = login && login.settings && login.settings[key];
+
+      if (!raw) { return {}; }
+
+      return (typeof raw === 'string' ? JSON.parse(raw) : raw) || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
   function rememberWhere(login) {
     if (!login) { return; }
 
-    var hospital = '';
-
-    /* settings.hospital is a JSON STRING on the wire, not an object — it is
-       stored as one blob per settings key on the cloud. */
-    try {
-      var raw = login.settings && login.settings.hospital;
-      if (raw) { hospital = (JSON.parse(raw) || {}).name || ''; }
-    } catch (e) { hospital = ''; }
+    /* ── THE SHORT NAME, AND THE FULL ONE ONLY AS A FALLBACK ──────────────
+     *
+     * Item 10 of the 20 December change requests: the sidebar read the generic
+     * word "Hospital" because the only name the settings held was the legal
+     * one — "Red Sea Specialized Medical Service" — which in a 232px menu
+     * wraps to three lines or is cut mid-word.
+     *
+     * `hospital.short` is the cloud's own fallback chain already: it returns
+     * the full name when no short one is set, so the `|| .name` below fires
+     * only for a deployment whose plugin predates v1.9.0. The FULL name still
+     * goes on a receipt and an invoice, where it is a legal identity — see
+     * DocumentBuilder, which reads it directly and not from here.
+     */
+    var block = settingBlock(login, 'hospital');
+    var hospital = block.short || block.name || '';
 
     var branch = (login.branch && login.branch.name) || '';
     var where = [hospital, branch].filter(Boolean).join(' \u2014 ');
@@ -830,6 +925,7 @@
 
     $('branch-code').textContent = (user && user.branchCode) || '··';
     rememberWhere(login);
+    rememberScheme(login);
     $('whoami').textContent = (user && (user.fullName || user.username)) || '';
     $('whoami').title = user
       ? (user.fullName || user.username) + ((user.roles && user.roles.length)
@@ -1001,6 +1097,13 @@
   function loadNav() {
     return api('GET', '/console/nav').then(function (nav) {
       renderNav(nav && nav.sections ? nav.sections : []);
+
+      /* AFTER THE TREE, NOT BEFORE IT. The badge hangs off the Alerts row, so
+         a count that arrived first would have had nowhere to go — and the
+         poll is twenty seconds away. */
+      alertState.seen = null;
+
+      return refreshAlerts(true);
     }).catch(function (error) {
       /* NOT A TOAST. The tree failing is not an event, it is a console with no
          way to most of itself, and it has to say so where the tree would be. */
@@ -1100,6 +1203,11 @@
       .then(function (view) {
         if (screenState.id !== id) { return; }
         renderScreen(view);
+
+        /* READING THE LIST IS WHAT CLEARS THE BADGE, so the console must not
+           wait up to twenty seconds to notice. Marking one read re-runs this
+           and the count follows it down. */
+        if (id === 'notifications') { showAlertCount(view.total || 0); }
       })
       .catch(function (error) {
         if (screenState.id !== id) { return; }
@@ -1182,11 +1290,19 @@
       });
     }
 
+    /* Item 1: the Print button belongs ON the list, which is where a cashier
+       works. `kind` is null for the ninety-six screens that print nothing, and
+       the column is then not drawn at all. */
+    var kind = printable(screen);
+
     var wrap = el('div', 'grid-wrap');
     var table = el('table', 'grid');
     var head = el('tr');
 
     columns.forEach(function (column) { head.appendChild(el('th', null, heading(column))); });
+
+    if (kind) { head.appendChild(el('th', 'col-print', 'Print')); }
+
     table.appendChild(el('thead')).appendChild(head);
 
     var tbody = el('tbody');
@@ -1200,6 +1316,17 @@
         var cell = el('td', typeof row[column] === 'number' ? 'num' : null, cellText(row[column]));
         tr.appendChild(cell);
       });
+
+      if (kind && row.id) {
+        var cell = el('td', 'col-print');
+
+        /* A VOIDED ROW IS NOT REPRINTED. A receipt for a payment somebody
+           reversed is a document the hospital has withdrawn, and handing one
+           over is worse than having no button at all. */
+        if (!row.is_voided) { cell.appendChild(printButton(kind, row.id, true)); }
+
+        tr.appendChild(cell);
+      }
 
       if (openable && row.id) {
         tr.setAttribute('tabindex', '0');
@@ -1222,11 +1349,96 @@
     return wrap;
   }
 
+  /* A DOTTED HEAD NAME IS THE CLOUD'S BUNDLE, FLATTENED.
+
+     The cloud's detail endpoints answer with a BUNDLE — `{visit: {...}, vitals:
+     [...], bills: [...]}` — so the fields it puts at the top of a visit are
+     named `visit.status`, `visit.patient_name`. This node answers one record and
+     its panels separately, so the same field arrives as plain `status`.
+
+     Before this, four record types (a visit, an ANC pregnancy, a DHIS2 return
+     and a delivery) drew their whole heading block from `record['visit.status']`
+     and friends, which is undefined here — so every field at the top of those
+     records was an em dash under a label reading "Visit.status". The row had the
+     values all along.
+
+     The prefix is dropped rather than mapped, and only as a FALLBACK: a record
+     that really does carry the dotted key keeps it, and a head name the cloud
+     adds tomorrow with a prefix this node has never heard of still resolves to
+     its own column. */
+  function field(column) {
+    var name = String(column);
+    var dot = name.indexOf('.');
+
+    return dot < 0 ? name : name.slice(dot + 1);
+  }
+
+  function valueOf(record, column) {
+    if (record[column] !== undefined) { return record[column]; }
+
+    return record[field(column)];
+  }
+
   /* `patient_name` reads as a column of a database; "Patient name" reads as a
      column of a list. The server sends the former because it is the column. */
+  /*
+   * A column name as a heading, with the hospital's own word where it has one.
+   *
+   * `created_at` is the whole reason this table exists. Item 6 of the 20
+   * December change requests put it on the patients, visits and alerts lists —
+   * and "Created at" is wrong about all three. A patient was not created, they
+   * were REGISTERED; a visit was not created, it was OPENED. One word true of a
+   * patient, a visit and an alert alike is the one the cloud chose, and this is
+   * that same word so the two consoles read alike.
+   */
+  var HEADINGS = {
+    created_at: 'Recorded',
+    updated_at: 'Changed',
+    patient_no: 'Patient no.',
+    visit_no: 'Visit no.',
+    bill_no: 'Bill no.',
+    doctor_name: 'Doctor',
+    patient_name: 'Patient',
+    dob: 'Date of birth'
+  };
+
   function heading(column) {
+    if (Object.prototype.hasOwnProperty.call(HEADINGS, column)) { return HEADINGS[column]; }
+
     var words = String(column).replace(/_/g, ' ').trim();
     return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  /*
+   * ── A STORED STAMP IS UTC, AND A CLINIC IS NOT ───────────────────────────
+   *
+   * Every timestamp this node writes is `YYYY-MM-DD HH:MM:SS` in UTC — see
+   * LocalStore.Stamp — and so is every one the cloud syncs down. Printing it
+   * raw puts a Kampala reception desk three hours in the past, which is
+   * precisely the question item 6 was asked to answer: "so a doctor can tell
+   * which patients are most recent". A list ordered newest-first whose dates
+   * disagree with the wall clock is worse than no dates at all.
+   *
+   * MATCHED ON SHAPE, NOT ON THE COLUMN NAME. `SELECT t.*` means a column the
+   * cloud adds tomorrow arrives without this file being touched, so a name
+   * list would be permanently one migration behind. The pattern is the exact
+   * stored format and nothing else: a free-text field that happened to contain
+   * a date reads as text, because it would not match to the second.
+   */
+  var STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+  function stampText(value) {
+    var at = parseUtc(value);
+
+    if (!at) { return String(value); }
+
+    /* THE MACHINE'S OWN LOCALE AND ZONE. A branch node runs in the hospital it
+       serves, so the browser's zone IS the hospital's, and no setting has to be
+       carried down or kept in step for the date to be right. */
+    var date = at.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' });
+    var time = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+    return date + ' ' + time;
   }
 
   function cellText(value) {
@@ -1234,6 +1446,7 @@
     if (value === true) { return 'Yes'; }
     if (value === false) { return 'No'; }
     if (typeof value === 'object') { return JSON.stringify(value); }
+    if (typeof value === 'string' && STAMP.test(value)) { return stampText(value); }
     return String(value);
   }
 
@@ -1293,6 +1506,15 @@
 
     renderOffers($('record-actions'), view.actions, view.record && view.record.id, refreshRecord);
 
+    /* AND BESIDE THE RECORD'S OWN ACTIONS, for somebody who has opened the
+       bill to read it and now wants the paper. `renderOffers` has already
+       cleared the box, so this appends rather than replacing. */
+    var kind = printable(recordState.screen);
+
+    if (kind && view.record && view.record.id && !view.record.is_voided) {
+      $('record-actions').appendChild(printButton(kind, view.record.id, false));
+    }
+
     var body = clear($('record-body'));
 
     /* THE HEAD IS THE FIELDS THE CLOUD PUTS AT THE TOP of this record type, in
@@ -1306,8 +1528,8 @@
     head.forEach(function (column) {
       if (column === 'id') { return; }
       var fact = el('div', 'fact');
-      fact.appendChild(el('dt', null, heading(column)));
-      fact.appendChild(el('dd', null, cellText(record[column])));
+      fact.appendChild(el('dt', null, heading(field(column))));
+      fact.appendChild(el('dd', null, cellText(valueOf(record, column))));
       facts.appendChild(fact);
     });
 
@@ -2115,6 +2337,11 @@
     state.poll = setInterval(function () {
       if (document.hidden || !state.token) { return; }
       /* EVERY CALL ON THIS TIMER IS BACKGROUND. Nobody asked for any of them. */
+      /* ON EVERY VIEW, because an alert is addressed to a PERSON and not to
+         a screen: a nurse writing up a consultation is exactly who the ward
+         needs to reach, and she is not looking at the queues. */
+      refreshAlerts(true);
+
       if (state.view === 'queues') { refreshQueues(true); refreshChip(true); }
       else if (state.view === 'node') { refreshNode(true); }
       else { refreshChip(true); }
@@ -3007,6 +3234,79 @@
     issue('/visits/' + encodeURIComponent(visit.id) + '/slip', button, 'visit slip');
   }
 
+  /*
+   * ── THE FOUR A TILL HANDS OVER ───────────────────────────────────────────
+   *
+   * Item 1 of the 20 December change requests: "No Print button is visible on
+   * bills, receipts or invoices. Add one on the bill screen for receipt,
+   * invoice, prescription and shift summary."
+   *
+   * A TABLE KEYED BY SCREEN, so the button appears in BOTH places a cashier
+   * looks — on the row in the list, and at the top of the record once it is
+   * open. The list is where the request puts it; the record is where somebody
+   * who has just read a bill is already standing.
+   *
+   * EACH DOCUMENT IS KEYED ON ITS OWN RECORD. A receipt belongs to a PAYMENT,
+   * not to the bill: a part-paid bill has several, each with its own copy
+   * count, and keying them all on the bill would stamp the second payment's
+   * receipt DUPLICATE. That is why `receipt` here is the payments screen and
+   * `bills` is the invoice.
+   *
+   * NO GATE IS WRITTEN HERE, AND THAT IS NOT AN OVERSIGHT. Each of these four
+   * prints on exactly the permission that opens the screen it sits on —
+   * billing:view for a bill, pos:view for a prescription, reports:view for a
+   * shift — so a person looking at the list already holds it. The server
+   * checks regardless; this table only decides where a button is drawn.
+   */
+  var PRINTABLE = {
+    bills: {
+      what: 'invoice',
+      label: 'Invoice',
+      said: 'Print an invoice for this bill. It says what is owed and is not a receipt.',
+      path: function (id) { return '/bills/' + encodeURIComponent(id) + '/invoice'; }
+    },
+    receipt: {
+      what: 'receipt',
+      label: 'Receipt',
+      said: 'Print the receipt for this payment. A second one is marked DUPLICATE.',
+      path: function (id) { return '/payments/' + encodeURIComponent(id) + '/receipt'; }
+    },
+    dispensing: {
+      what: 'prescription',
+      label: 'Prescription',
+      said: 'Print the slip the patient carries to the pharmacy.',
+      path: function (id) { return '/prescriptions/' + encodeURIComponent(id) + '/print'; }
+    },
+    shifts: {
+      what: 'shift summary',
+      label: 'Summary',
+      said: 'Print this till\'s shift summary, for signing and filing.',
+      path: function (id) { return '/shifts/' + encodeURIComponent(id) + '/summary'; }
+    }
+  };
+
+  function printable(screen) {
+    return Object.prototype.hasOwnProperty.call(PRINTABLE, screen) ? PRINTABLE[screen] : null;
+  }
+
+  /* A Print button for one record of a printable kind. */
+  function printButton(kind, id, small) {
+    var button = el('button', 'btn' + (small ? ' btn-small btn-quiet' : ''), kind.label);
+
+    button.type = 'button';
+    button.title = kind.said;
+    button.addEventListener('click', function (event) {
+      /* ON A LIST, THE ROW ITSELF OPENS THE RECORD. Without this, printing a
+         receipt would also navigate away from the list the clerk is working
+         down — and the toast confirming the print would land on another
+         screen. */
+      event.stopPropagation();
+      issue(kind.path(id), button, kind.what);
+    });
+
+    return button;
+  }
+
   function issue(path, button, what) {
     busy(button, true);
 
@@ -3687,6 +3987,125 @@
     });
   }
 
+  /* ── ALERTS: A COUNT BESIDE THE MENU ROW, AND A SOUND WHEN ONE ARRIVES ───
+   *
+   * Item 5 of the 20 December change requests: "Show an unread count beside
+   * Alerts, updating in real time and clearing once read. Add a short, soft
+   * notification sound when a new alert arrives."
+   *
+   * THE COUNT IS THE SCREEN'S OWN QUERY, NOT A SECOND ONE. `notifications`
+   * already declares what unread-for-me means — read_at is null, and addressed
+   * either to this person or to a role they hold — and asking for one row of
+   * it hands back `total`, a real COUNT(*) rather than the size of a page. A
+   * separate counting endpoint would be a second definition of the same
+   * sentence, and the two would drift: the cloud measured exactly that, a
+   * badge that said fifty because it was counting a capped page.
+   *
+   * It therefore CLEARS ITSELF. Marking an alert read takes the row out of the
+   * query, so the next poll counts one fewer with nothing here to remember.
+   */
+  var alertState = { seen: null };
+
+  function refreshAlerts(background) {
+    if (!state.token) { return Promise.resolve(); }
+
+    return api('GET', '/console/screens/notifications?page=1&size=1', undefined, background)
+      .then(function (view) {
+        showAlertCount(view && typeof view.total === 'number' ? view.total : 0);
+      })
+      .catch(function () {
+        /* SILENT, AND THE BADGE IS LEFT ALONE. A failed poll is not "no alerts
+           waiting" — zeroing it here would tell a nurse her queue was clear
+           because the request timed out. */
+      });
+  }
+
+  function showAlertCount(unread) {
+    var link = document.querySelector('#side-tree .side-link[data-screen="notifications"]');
+
+    if (link) {
+      var badge = link.querySelector('.side-count');
+
+      if (unread > 0) {
+        if (!badge) {
+          badge = el('span', 'side-count');
+          link.appendChild(badge);
+        }
+
+        /* 99+ RATHER THAN A FOURTH DIGIT. The row is 232px wide and the exact
+           number past a hundred is not a number anybody acts on. */
+        badge.textContent = unread > 99 ? '99+' : String(unread);
+      } else if (badge) {
+        badge.parentNode.removeChild(badge);
+      }
+    }
+
+    /* ── THE SOUND: ON A RISE, AND NEVER ON THE FIRST VALUE ────────────────
+     *
+     * Somebody opening a console to four waiting alerts is reading a list, not
+     * being interrupted. A chime there is noise at a reception desk every time
+     * the tab is reopened, which is how a notification sound gets switched off
+     * for good — and then the one that mattered is silent too.
+     */
+    var was = alertState.seen;
+
+    alertState.seen = unread;
+
+    if (was !== null && unread > was) { chime(); }
+  }
+
+  /*
+   * A short, soft two-note chime, synthesised rather than fetched.
+   *
+   * NO ASSET, BECAUSE NO ASSET MAY REACH THE INTERNET and shipping a .wav is
+   * another file to embed, serve and cache-bust for a third of a second of
+   * sound. Two sine tones through a gain ramp is the same notification sound
+   * the cloud makes.
+   *
+   * A BROWSER REFUSES AN AudioContext THAT NO GESTURE ASKED FOR, and a refused
+   * one stays refused — so this is created lazily, on the first chime after
+   * somebody has signed in, which is itself a gesture. Every failure here is
+   * swallowed: a console that cannot make a sound must still show the badge.
+   */
+  var audio = null;
+
+  function chime() {
+    try {
+      var Ctor = window.AudioContext || window.webkitAudioContext;
+
+      if (!Ctor) { return; }
+
+      if (!audio) { audio = new Ctor(); }
+
+      if (audio.state === 'suspended') { audio.resume(); }
+
+      var now = audio.currentTime;
+
+      [880, 1174.7].forEach(function (hz, i) {
+        var osc = audio.createOscillator();
+        var gain = audio.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.value = hz;
+
+        /* RAMPED, NOT SWITCHED. A square-edged gate on a sine tone is a click,
+           which at a ward station reads as a fault rather than a message. */
+        var at = now + i * 0.12;
+
+        gain.gain.setValueAtTime(0, at);
+        gain.gain.linearRampToValueAtTime(0.06, at + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
+
+        osc.connect(gain).connect(audio.destination);
+        osc.start(at);
+        osc.stop(at + 0.24);
+      });
+    } catch (e) {
+      /* An audio device that is missing, muted or refused is not an error the
+         person signing in needs to hear about. */
+    }
+  }
+
   function refreshChip(background) {
     return api('GET', '/sync/status', undefined, background)
       .then(renderChip)
@@ -4193,6 +4612,11 @@
     /* BEFORE wire() AND BEFORE ANYTHING IS DRAWN, so a console set to light on
        a dark machine never flashes dark on the way in. */
     applyTheme(currentTheme());
+
+    /* BEFORE THE FIRST PAINT, from the last sign-in's cache. The sidebar is on
+       screen before any request completes, and a menu that turns from white to
+       maroon a moment later reads as a fault rather than a setting. */
+    applyScheme(currentScheme());
     restoreWhere();
 
     wire();

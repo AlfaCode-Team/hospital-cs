@@ -45,7 +45,8 @@
             "pill": "entity"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "front-desk",
@@ -65,7 +66,9 @@
           "row": {
             "title": "full_name",
             "meta": [
+              "doctor_name",
               "phone",
+              "created_at",
               "dob"
             ],
             "pill": "patient_no"
@@ -95,7 +98,7 @@
           "id": "queues",
           "label": "Queues",
           "icon": "list",
-          "about": "How many people are waiting at each step, right now.",
+          "about": "How many people are waiting at each step, right now. Open a number to see who.",
           "module": "visits",
           "level": "view",
           "path": "/visits/queues",
@@ -106,7 +109,19 @@
             "waiting_lab",
             "waiting_payment",
             "waiting_pharmacy"
-          ]
+          ],
+          "links": {
+            "registered": "/app/visits?statuses=registered",
+            "waiting_triage": "/app/visits?statuses=waiting_triage",
+            "waiting_doctor": "/app/visits?statuses=waiting_doctor",
+            "in_consultation": "/app/visits?statuses=in_consultation",
+            "waiting_lab": "/app/visits?statuses=waiting_lab",
+            "lab_done": "/app/visits?statuses=lab_done",
+            "waiting_payment": "/app/visits?statuses=waiting_payment",
+            "waiting_pharmacy": "/app/visits?statuses=waiting_pharmacy",
+            "closed": "/app/visits?statuses=closed",
+            "cancelled": "/app/visits?statuses=cancelled"
+          }
         },
         {
           "id": "visits",
@@ -122,7 +137,7 @@
             "title": "visit_no",
             "meta": [
               "patient_name",
-              "started_at"
+              "created_at"
             ],
             "pill": "status"
           }
@@ -203,7 +218,8 @@
             "pill": "total"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "ward",
@@ -316,7 +332,8 @@
             "pill": "kind"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "clinical",
@@ -327,7 +344,7 @@
           "id": "lab",
           "label": "Lab orders",
           "icon": "flask",
-          "about": "Tests ordered, collected and reported — and what is still waiting.",
+          "about": "Tests ordered, collected and reported — and whether each has been paid for. The lab is notified when a bill clears, and this is what the screen says ever after.",
           "module": "lab",
           "level": "view",
           "path": "/lab/orders",
@@ -337,7 +354,7 @@
             "title": "test_name",
             "meta": [
               "patient_name",
-              "ordered_at"
+              "feeState"
             ],
             "pill": "status"
           },
@@ -349,12 +366,12 @@
           "id": "procedures",
           "label": "Procedures",
           "icon": "pulse",
-          "about": "Procedures ordered, and which have been carried out.",
+          "about": "Procedures ordered for patients, and which have been carried out. To see or price the procedures themselves, use Catalogues → Procedures.",
           "module": "procedures",
           "level": "view",
           "path": "/procedure-orders",
           "kind": "list",
-          "empty": "Nothing ordered.",
+          "empty": "No procedure has been ordered for a patient yet. A doctor orders one from the visit, with Order a procedure.",
           "row": {
             "title": "procedure_name",
             "meta": [
@@ -374,7 +391,8 @@
           "path": "/screenings/summary",
           "kind": "facts"
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "pharmacy",
@@ -450,12 +468,13 @@
           "path": "/pos/summary",
           "kind": "facts"
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "catalogues",
       "label": "Catalogues",
-      "order": 55,
+      "order": 14,
       "items": [
         {
           "id": "catalog-medicines",
@@ -516,7 +535,7 @@
           "row": {
             "title": "name",
             "meta": [
-              "category"
+              "sample_type"
             ],
             "pill": "price"
           }
@@ -525,7 +544,6 @@
           "id": "catalog-procedures",
           "label": "Procedures",
           "icon": "pulse",
-          "about": "Every procedure that can be ordered, with its price.",
           "module": "admin",
           "level": "view",
           "path": "/catalog/{catalog:slug}",
@@ -533,21 +551,23 @@
             "catalog": "procedures"
           },
           "kind": "list",
-          "empty": "No procedures in the catalogue yet.",
+          "about": "Every procedure that can be ordered, with its price. This is the price list — what has been ordered for patients is Clinical → Procedures.",
+          "empty": "No procedures in the catalogue yet. Add them one at a time, or import a CSV.",
           "row": {
             "title": "name",
             "meta": [
-              "category"
+              "notes"
             ],
             "pill": "price"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "billing",
       "label": "Billing",
-      "order": 60,
+      "order": 16,
       "items": [
         {
           "id": "bills",
@@ -565,7 +585,8 @@
               "patient_name",
               "total"
             ],
-            "pill": "status"
+            "pill": "status",
+            "owing": "balance"
           },
           "badge": [
             "waiting_payment"
@@ -635,7 +656,8 @@
           "module": null,
           "level": "view",
           "path": "/shifts/current",
-          "kind": "facts"
+          "kind": "facts",
+          "document": "shift_summary"
         },
         {
           "id": "shifts",
@@ -675,7 +697,8 @@
             "pill": "amount"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "insurance",
@@ -796,7 +819,8 @@
             "pill": "balance"
           }
         }
-      ]
+      ],
+      "hidden": true
     },
     {
       "id": "store",
@@ -953,7 +977,8 @@
             "pill": "kind"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "accounts",
@@ -1053,12 +1078,13 @@
             "pill": "amount"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "messages",
       "label": "Messages",
-      "order": 80,
+      "order": 12,
       "items": [
         {
           "id": "inbox",
@@ -1112,10 +1138,13 @@
             "title": "title",
             "meta": [
               "body",
-              "entity"
+              "created_at"
             ],
             "pill": "kind"
-          }
+          },
+          "badge": [
+            "unread_alerts"
+          ]
         },
         {
           "id": "notices",
@@ -1192,7 +1221,8 @@
             "pill": "kind"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "administration",
@@ -1361,7 +1391,8 @@
           "path": "/sync/status",
           "kind": "facts"
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "coding",
@@ -1416,7 +1447,8 @@
           "path": "/coding/morbidity",
           "kind": "facts"
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "imaging",
@@ -1480,7 +1512,8 @@
             "pill": "price"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "maternity",
@@ -1574,7 +1607,8 @@
           "kind": "facts",
           "empty": "No figures for this period."
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "theatre",
@@ -1636,7 +1670,8 @@
             ]
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "blood",
@@ -1809,7 +1844,8 @@
             "pill": "price"
           }
         }
-      ]
+      ],
+      "hidden": true
     },
     {
       "id": "mobilemoney",
@@ -1866,7 +1902,8 @@
             "pill": "is_active"
           }
         }
-      ]
+      ],
+      "hidden": false
     },
     {
       "id": "dhis2",
@@ -1940,7 +1977,8 @@
           "kind": "facts",
           "empty": "No DHIS2 connection set up."
         }
-      ]
+      ],
+      "hidden": false
     }
   ],
   "screens": [
@@ -1996,7 +2034,9 @@
       "row": {
         "title": "full_name",
         "meta": [
+          "doctor_name",
           "phone",
+          "created_at",
           "dob"
         ],
         "pill": "patient_no"
@@ -2026,7 +2066,7 @@
       "id": "queues",
       "label": "Queues",
       "icon": "list",
-      "about": "How many people are waiting at each step, right now.",
+      "about": "How many people are waiting at each step, right now. Open a number to see who.",
       "module": "visits",
       "level": "view",
       "path": "/visits/queues",
@@ -2037,7 +2077,19 @@
         "waiting_lab",
         "waiting_payment",
         "waiting_pharmacy"
-      ]
+      ],
+      "links": {
+        "registered": "/app/visits?statuses=registered",
+        "waiting_triage": "/app/visits?statuses=waiting_triage",
+        "waiting_doctor": "/app/visits?statuses=waiting_doctor",
+        "in_consultation": "/app/visits?statuses=in_consultation",
+        "waiting_lab": "/app/visits?statuses=waiting_lab",
+        "lab_done": "/app/visits?statuses=lab_done",
+        "waiting_payment": "/app/visits?statuses=waiting_payment",
+        "waiting_pharmacy": "/app/visits?statuses=waiting_pharmacy",
+        "closed": "/app/visits?statuses=closed",
+        "cancelled": "/app/visits?statuses=cancelled"
+      }
     },
     {
       "id": "visits",
@@ -2053,7 +2105,7 @@
         "title": "visit_no",
         "meta": [
           "patient_name",
-          "started_at"
+          "created_at"
         ],
         "pill": "status"
       }
@@ -2244,7 +2296,7 @@
       "id": "lab",
       "label": "Lab orders",
       "icon": "flask",
-      "about": "Tests ordered, collected and reported — and what is still waiting.",
+      "about": "Tests ordered, collected and reported — and whether each has been paid for. The lab is notified when a bill clears, and this is what the screen says ever after.",
       "module": "lab",
       "level": "view",
       "path": "/lab/orders",
@@ -2254,7 +2306,7 @@
         "title": "test_name",
         "meta": [
           "patient_name",
-          "ordered_at"
+          "feeState"
         ],
         "pill": "status"
       },
@@ -2266,12 +2318,12 @@
       "id": "procedures",
       "label": "Procedures",
       "icon": "pulse",
-      "about": "Procedures ordered, and which have been carried out.",
+      "about": "Procedures ordered for patients, and which have been carried out. To see or price the procedures themselves, use Catalogues → Procedures.",
       "module": "procedures",
       "level": "view",
       "path": "/procedure-orders",
       "kind": "list",
-      "empty": "Nothing ordered.",
+      "empty": "No procedure has been ordered for a patient yet. A doctor orders one from the visit, with Order a procedure.",
       "row": {
         "title": "procedure_name",
         "meta": [
@@ -2419,7 +2471,7 @@
       "row": {
         "title": "name",
         "meta": [
-          "category"
+          "sample_type"
         ],
         "pill": "price"
       }
@@ -2428,7 +2480,6 @@
       "id": "catalog-procedures",
       "label": "Procedures",
       "icon": "pulse",
-      "about": "Every procedure that can be ordered, with its price.",
       "module": "admin",
       "level": "view",
       "path": "/catalog/{catalog:slug}",
@@ -2436,11 +2487,12 @@
         "catalog": "procedures"
       },
       "kind": "list",
-      "empty": "No procedures in the catalogue yet.",
+      "about": "Every procedure that can be ordered, with its price. This is the price list — what has been ordered for patients is Clinical → Procedures.",
+      "empty": "No procedures in the catalogue yet. Add them one at a time, or import a CSV.",
       "row": {
         "title": "name",
         "meta": [
-          "category"
+          "notes"
         ],
         "pill": "price"
       }
@@ -2461,7 +2513,8 @@
           "patient_name",
           "total"
         ],
-        "pill": "status"
+        "pill": "status",
+        "owing": "balance"
       },
       "badge": [
         "waiting_payment"
@@ -2531,7 +2584,8 @@
       "module": null,
       "level": "view",
       "path": "/shifts/current",
-      "kind": "facts"
+      "kind": "facts",
+      "document": "shift_summary"
     },
     {
       "id": "shifts",
@@ -2980,10 +3034,13 @@
         "title": "title",
         "meta": [
           "body",
-          "entity"
+          "created_at"
         ],
         "pill": "kind"
-      }
+      },
+      "badge": [
+        "unread_alerts"
+      ]
     },
     {
       "id": "notices",
@@ -3875,6 +3932,9 @@
         "visit.consultation",
         "visit.prescribe",
         "visit.lab-order",
+        "visit.procedure-order",
+        "imaging.order-raise",
+        "blood.request-raise",
         "screening.record",
         "visit.charge",
         "visit.move",
@@ -4160,6 +4220,8 @@
       "path": "/bills/{id:uuid}",
       "module": "billing",
       "level": "view",
+      "kind": "document",
+      "document": "invoice",
       "title": "Bill",
       "about": "One bill: every line charged, what is paid, and what is owed.",
       "row": {
@@ -4168,7 +4230,8 @@
           "patient_name",
           "total"
         ],
-        "pill": "status"
+        "pill": "status",
+        "owing": "balance"
       },
       "panels": [
         {
@@ -4186,6 +4249,25 @@
         "bill.attach-payer",
         "bill.write-off",
         "bill.void"
+      ]
+    },
+    "dispensing": {
+      "path": "/prescriptions/{id:uuid}",
+      "module": "pos",
+      "level": "view",
+      "kind": "document",
+      "document": "prescription",
+      "title": "Prescription",
+      "about": "What was prescribed, how much of it has been handed over, and whether the visit has paid for it.",
+      "row": {
+        "title": "status",
+        "meta": [
+          "prescribed_at"
+        ],
+        "pill": "status"
+      },
+      "actions": [
+        "prescription.dispense"
       ]
     },
     "receipt": {
@@ -4566,6 +4648,7 @@
       "panels": [],
       "actions": [
         "lab-test.update",
+        "lab-test.result-fields",
         "lab-test.withdraw",
         "lab-test.activate"
       ]
@@ -5163,7 +5246,7 @@
       "method": "POST",
       "path": "/patients",
       "module": "patients",
-      "level": "all",
+      "level": "create",
       "screen": "patients",
       "title": "Register a patient",
       "submit": "Register patient",
@@ -5342,7 +5425,7 @@
         "id"
       ],
       "module": "patients",
-      "level": "all",
+      "level": "create",
       "screen": "patients",
       "title": "Correct a patient record",
       "submit": "Save changes",
@@ -6110,6 +6193,56 @@
               "required": true,
               "span": 2,
               "help": "One or more ids from the price list, separated by commas."
+            }
+          ]
+        }
+      ]
+    },
+    "visit.procedure-order": {
+      "method": "POST",
+      "path": "/visits/{id:uuid}/procedure-orders",
+      "args": [
+        "id"
+      ],
+      "module": "procedures",
+      "level": "create",
+      "screen": "visits",
+      "title": "Order a procedure",
+      "submit": "Order procedures",
+      "success": "Ordered. They are on the procedures queue, and on the bill.",
+      "groups": [
+        {
+          "label": "Which procedures",
+          "help": "Charged to the visit when ordered, not when performed — so a procedure the patient then refuses is a conversation at the counter rather than a charge that never appeared.",
+          "fields": [
+            {
+              "name": "id",
+              "label": "Visit id",
+              "type": "text",
+              "required": true,
+              "span": 2,
+              "args_only": true
+            },
+            {
+              "name": "procedure_ids",
+              "label": "Procedures",
+              "type": "text",
+              "required": true,
+              "span": 2,
+              "help": "One or more from the procedures price list, separated by commas."
+            }
+          ]
+        },
+        {
+          "label": "Anything the person doing it should know",
+          "fields": [
+            {
+              "name": "notes",
+              "label": "Notes",
+              "type": "textarea",
+              "max": 2000,
+              "span": 2,
+              "help": "Site, side, or anything the order itself does not say. Shown to whoever performs it."
             }
           ]
         }
@@ -7165,6 +7298,160 @@
         }
       ]
     },
+    "procedure.add": {
+      "method": "POST",
+      "path": "/catalog/{catalog:slug}",
+      "args": [
+        "catalog"
+      ],
+      "fixed": {
+        "catalog": "procedures"
+      },
+      "module": "admin",
+      "level": "all",
+      "screen": "catalog-procedures",
+      "title": "Add a procedure to the price list",
+      "submit": "Add procedure",
+      "success": "Procedure added to the price list.",
+      "groups": [
+        {
+          "label": "The procedure",
+          "help": "This is the price list the doctor picks from when ordering a procedure. Adding it here does not order it for anybody.",
+          "fields": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true,
+              "max": 160,
+              "span": 2
+            },
+            {
+              "name": "price",
+              "label": "Price",
+              "type": "decimal",
+              "required": true
+            },
+            {
+              "name": "notes",
+              "label": "Notes",
+              "type": "textarea",
+              "max": 255,
+              "span": 2,
+              "help": "Shown beside the name in the doctor's picker, so it is the place to say what the procedure covers."
+            }
+          ]
+        }
+      ]
+    },
+    "lab-test.add": {
+      "method": "POST",
+      "path": "/catalog/{catalog:slug}",
+      "args": [
+        "catalog"
+      ],
+      "fixed": {
+        "catalog": "lab-tests"
+      },
+      "module": "admin",
+      "level": "all",
+      "screen": "catalog-lab-tests",
+      "title": "Add a lab test to the price list",
+      "submit": "Add test",
+      "success": "Lab test added to the price list.",
+      "groups": [
+        {
+          "label": "The test",
+          "fields": [
+            {
+              "name": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true,
+              "max": 160,
+              "span": 2
+            },
+            {
+              "name": "price",
+              "label": "Price",
+              "type": "decimal",
+              "required": true
+            },
+            {
+              "name": "sample_type",
+              "label": "Sample",
+              "type": "text",
+              "max": 64,
+              "help": "What the laboratory collects — blood, urine, stool, swab."
+            },
+            {
+              "name": "notes",
+              "label": "Notes",
+              "type": "textarea",
+              "max": 255,
+              "span": 2
+            }
+          ]
+        },
+        {
+          "label": "What the laboratory reports",
+          "help": "Set these now. Nothing is being replaced on a test that does not exist yet, and a test without them cannot be reported on.",
+          "fields": [
+            {
+              "name": "fields",
+              "label": "Result fields",
+              "type": "rows",
+              "min": 1,
+              "max": 50,
+              "addLabel": "Add a result field",
+              "rowLabel": "Field",
+              "help": "One line per thing the laboratory measures. A test with none cannot have its results entered.",
+              "fields": [
+                {
+                  "name": "field_name",
+                  "label": "What is measured",
+                  "type": "text",
+                  "required": true,
+                  "max": 120,
+                  "span": 2,
+                  "help": "Haemoglobin, White cell count, Typhoid (Widal)."
+                },
+                {
+                  "name": "result_type",
+                  "label": "Kind of result",
+                  "type": "select",
+                  "options": {
+                    "numeric": "A number",
+                    "text": "Free text",
+                    "boolean": "Positive or negative"
+                  },
+                  "help": "A range is only compared on a number."
+                },
+                {
+                  "name": "unit",
+                  "label": "Unit",
+                  "type": "text",
+                  "max": 32,
+                  "help": "What the number is counted in — g/dL, cells/µL. Leave empty for a count."
+                },
+                {
+                  "name": "normal_min",
+                  "label": "Normal from",
+                  "type": "decimal",
+                  "help": "The bottom of the healthy range, so a low result is flagged. Numbers only."
+                },
+                {
+                  "name": "normal_max",
+                  "label": "Normal to",
+                  "type": "decimal",
+                  "help": "The top of the healthy range. Leave both empty if there is no range."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
     "service.add": {
       "method": "POST",
       "path": "/catalog/{catalog:slug}",
@@ -7268,6 +7555,52 @@
         }
       ]
     },
+    "print.record": {
+      "method": "POST",
+      "path": "/print-log",
+      "module": "billing",
+      "level": "view",
+      "screen": "bills",
+      "title": "Record that a copy was printed",
+      "submit": "Log the print",
+      "success": "Logged. The next copy will be marked DUPLICATE.",
+      "groups": [
+        {
+          "label": "What was printed",
+          "help": "A lab result does not belong here — releasing one IS its print, and it logs itself.",
+          "fields": [
+            {
+              "name": "document",
+              "label": "Which document",
+              "type": "select",
+              "required": true,
+              "help": "What came out of the printer. The count is kept per kind, so this is what decides whether the next copy of THIS document says DUPLICATE.",
+              "options": {
+                "receipt": "Receipt",
+                "invoice": "Invoice",
+                "prescription": "Prescription",
+                "shift_summary": "Shift summary"
+              }
+            },
+            {
+              "name": "document_id",
+              "label": "Its id",
+              "type": "text",
+              "required": true,
+              "help": "A receipt is identified by its PAYMENT, an invoice by its BILL. Normally filled in for you by the screen you printed from."
+            },
+            {
+              "name": "printer",
+              "label": "Printer",
+              "type": "text",
+              "max": 120,
+              "span": 2,
+              "help": "Which machine it came out of, if the hospital has more than one. Optional."
+            }
+          ]
+        }
+      ]
+    },
     "bill.void": {
       "method": "POST",
       "path": "/bills/{id:uuid}/void",
@@ -7343,6 +7676,52 @@
         }
       ]
     },
+    "bill.release": {
+      "method": "POST",
+      "path": "/bills/{id:uuid}/release",
+      "args": [
+        "id"
+      ],
+      "module": "admin",
+      "level": "all",
+      "screen": "bills",
+      "title": "Release this bill for treatment",
+      "submit": "Release it",
+      "success": "Released. The lab, the pharmacy and the ward have been told.",
+      "row": {
+        "label": "Release",
+        "confirm": "Release this bill? The lab, the pharmacy and the ward may work on it while the balance is still owed. Nothing is paid off.",
+        "prompt": {
+          "name": "reason",
+          "label": "Why it is being released",
+          "help": "Recorded in the audit log beside your name. At least three characters."
+        }
+      },
+      "groups": [
+        {
+          "label": "Why",
+          "help": "Nothing is paid off and nothing is written off: the balance stays exactly as it is and the patient still owes it. What changes is that the work may go ahead.",
+          "fields": [
+            {
+              "name": "id",
+              "label": "Bill id",
+              "type": "text",
+              "required": true,
+              "span": 2,
+              "args_only": true
+            },
+            {
+              "name": "reason",
+              "label": "Reason",
+              "type": "text",
+              "required": true,
+              "max": 255,
+              "span": 2
+            }
+          ]
+        }
+      ]
+    },
     "shift.open": {
       "method": "POST",
       "path": "/shifts/open",
@@ -7392,6 +7771,48 @@
               "label": "Note",
               "type": "text",
               "max": 500
+            }
+          ]
+        }
+      ]
+    },
+    "shift.extend": {
+      "method": "POST",
+      "path": "/shifts/extend",
+      "module": "admin",
+      "level": "all",
+      "screen": "shifts",
+      "title": "Let a till stay open longer",
+      "submit": "Extend the shift",
+      "success": "Extended. The till will not be closed automatically until then.",
+      "groups": [
+        {
+          "label": "Which till, and for how long",
+          "help": "Counted from the end of the shift, not from now — so \"another hour\" at ten to six and at half past six both mean seven o'clock.",
+          "fields": [
+            {
+              "name": "shift_id",
+              "label": "Which till",
+              "type": "text",
+              "required": true,
+              "span": 2,
+              "help": "Only tills that are still open can be extended — a closed one has had its cash counted."
+            },
+            {
+              "name": "minutes",
+              "label": "Extra minutes",
+              "type": "number",
+              "required": true,
+              "min": 1,
+              "max": 720,
+              "help": "Up to twelve hours. An extension is \"the queue is still here\", not a second shift."
+            },
+            {
+              "name": "note",
+              "label": "Why",
+              "type": "text",
+              "max": 255,
+              "help": "Recorded on the audit line. Worth a sentence somebody can read next month."
             }
           ]
         }
@@ -10078,7 +10499,7 @@
               "max": 100,
               "addLabel": "Add a line",
               "rowLabel": "Line",
-              "help": "The id of the PRESCRIPTION LINE, not of the medicine.",
+              "help": "Pick the prescribed medicine, not the medicine in the catalogue — one prescription can carry the same medicine twice.",
               "fields": [
                 {
                   "name": "item_id",
@@ -10235,7 +10656,6 @@
       "groups": [
         {
           "label": "Which order",
-          "help": "Open the order and read its RESULT SHEET first: it lists the fields this test has, with the id each line below needs. A field that is not part of the test is refused by line number.",
           "fields": [
             {
               "name": "id",
@@ -10249,6 +10669,7 @@
         },
         {
           "label": "What was measured",
+          "help": "One line per thing this test reports. Name the field in words — “Parasites seen” — or leave it empty when the test reports only one thing. Getting it wrong lists what the test does report.",
           "fields": [
             {
               "name": "results",
@@ -10262,17 +10683,18 @@
               "fields": [
                 {
                   "name": "field_id",
-                  "label": "Field id",
+                  "label": "Result field",
                   "type": "text",
-                  "required": true,
-                  "span": 2
+                  "span": 2,
+                  "help": "What this line reports, by name — “Parasites seen”, “Haemoglobin”. Leave it empty if the test reports one thing."
                 },
                 {
                   "name": "value",
                   "label": "Value",
                   "type": "text",
                   "max": 255,
-                  "span": 2
+                  "span": 2,
+                  "help": "What was found — a number, a word, positive or negative."
                 }
               ]
             }
@@ -10864,7 +11286,7 @@
                 },
                 {
                   "name": "item_id",
-                  "label": "Its id",
+                  "label": "Which one",
                   "type": "text",
                   "required": true
                 },
@@ -10958,7 +11380,7 @@
                 },
                 {
                   "name": "item_id",
-                  "label": "Its id",
+                  "label": "Which one",
                   "type": "text",
                   "required": true
                 },
@@ -11808,6 +12230,14 @@
               "span": 2
             },
             {
+              "name": "hospital.short_name",
+              "label": "Short name",
+              "type": "text",
+              "max": 40,
+              "span": 2,
+              "help": "Two or three words, for the top of the menu — “Red Sea”. The full name above is what goes on a receipt and an invoice, and it is too long for a 240px sidebar. Left blank, the full name is used."
+            },
+            {
               "name": "hospital.address",
               "label": "Address",
               "type": "text",
@@ -11827,6 +12257,18 @@
               "max": 255
             },
             {
+              "name": "appearance.theme",
+              "label": "Colour scheme",
+              "type": "select",
+              "options": {
+                "slate": "Slate (default)",
+                "maroon": "Deep red",
+                "blue": "Blue",
+                "green": "Green"
+              },
+              "help": "Paints the menu down the side of every screen. Takes effect at once; everyone signed in at this branch sees it."
+            },
+            {
               "name": "receipt.footer",
               "label": "Receipt footer",
               "type": "textarea",
@@ -11838,7 +12280,7 @@
         },
         {
           "label": "Shifts",
-          "help": "Written as HH:MM on the 24-hour clock. The day shift runs from the first to the second, and the night shift back again.",
+          "help": "Written as HH:MM on the 24-hour clock. The day shift runs from the first to the second, and the night shift back again. A till left open past the end of its shift is closed automatically, WITHOUT a drawer count — an administrator can extend one from Shift history.",
           "fields": [
             {
               "name": "shift.day_start",
@@ -11868,6 +12310,36 @@
                 "0": "No"
               },
               "help": "Only changed if you pick Yes or No."
+            },
+            {
+              "name": "billing.deposit_release_percent",
+              "label": "Deposit that releases the work (%)",
+              "type": "number",
+              "min": 0,
+              "max": 100,
+              "span": 2,
+              "help": "How much of a bill must be paid before the lab, the pharmacy and the ward may go ahead. 100 means the whole bill, which is what this system did before the setting existed. 50 means half now and half later — the bill stays open with the balance owing. 0 means treat first and bill afterwards. An administrator can also release one bill on its own, from the Bills screen."
+            },
+            {
+              "name": "consultation.grace_days",
+              "label": "Free return visit for (days)",
+              "type": "number",
+              "min": 0,
+              "max": 365,
+              "span": 2,
+              "help": "A patient who has PAID for a consultation is seen again free inside this many days. Zero turns it off. The waiver is applied before the bill is raised, so a free return visit carries no consultation line at all."
+            },
+            {
+              "name": "visits.doctor_scoped",
+              "label": "A doctor sees only their own patients",
+              "type": "select",
+              "span": 2,
+              "help": "Restricts the doctor QUEUE to patients assigned to that doctor, plus anyone reception left unassigned. Administrators still see every queue, and a visit can always be opened by its number — so nobody is unreachable when the assigned doctor is off. Only changed if you pick Yes or No.",
+              "options": {
+                "": "Leave as it is",
+                "1": "Yes",
+                "0": "No"
+              }
             },
             {
               "name": "stock.allow_negative",
@@ -11947,12 +12419,17 @@
               "help": "Ticked, the stored value is removed and the environment's own setting applies again. Nothing else is touched.",
               "options": {
                 "hospital.name": "Hospital name",
+                "hospital.short_name": "Short name",
+                "appearance.theme": "Colour scheme",
                 "hospital.address": "Address",
                 "hospital.phone": "Telephone",
                 "hospital.logo": "Logo path",
                 "receipt.footer": "Receipt footer",
                 "shift.day_start": "Day shift start",
                 "shift.night_start": "Night shift start",
+                "billing.deposit_release_percent": "Deposit that releases the work",
+                "consultation.grace_days": "Free return visit (days)",
+                "visits.doctor_scoped": "Doctor sees only their own patients",
                 "security.idle_minutes": "Idle sign-out",
                 "security.max_attempts": "Wrong passwords before lockout",
                 "security.lockout_minutes": "Lockout length",
@@ -12250,7 +12727,7 @@
       "groups": [
         {
           "label": "Which test",
-          "help": "The result fields are not edited here — changing them voids every definition and re-enters the set.",
+          "help": "Result fields are set under “Set what a lab test reports”, not here: changing them voids every definition and re-enters the set.",
           "fields": [
             {
               "name": "id",
@@ -12285,6 +12762,95 @@
               "type": "textarea",
               "max": 255,
               "span": 2
+            }
+          ]
+        }
+      ]
+    },
+    "lab-test.result-fields": {
+      "method": "PUT",
+      "path": "/catalog/{catalog:slug}/{id:uuid}",
+      "args": [
+        "catalog",
+        "id"
+      ],
+      "fixed": {
+        "catalog": "lab-tests"
+      },
+      "module": "admin",
+      "level": "all",
+      "screen": "catalog-lab-tests",
+      "title": "Set what a lab test reports",
+      "submit": "Save the result fields",
+      "success": "Result fields saved. The laboratory can enter results for this test.",
+      "groups": [
+        {
+          "label": "Which test",
+          "fields": [
+            {
+              "name": "id",
+              "label": "Test id",
+              "type": "text",
+              "required": true,
+              "span": 2,
+              "args_only": true
+            }
+          ]
+        },
+        {
+          "label": "What it reports",
+          "help": "This REPLACES the whole set. Results already reported keep the name, unit and range they were entered against, so nothing already issued changes.",
+          "fields": [
+            {
+              "name": "fields",
+              "label": "Result fields",
+              "type": "rows",
+              "min": 1,
+              "max": 50,
+              "addLabel": "Add a result field",
+              "rowLabel": "Field",
+              "help": "One line per thing the laboratory measures.",
+              "fields": [
+                {
+                  "name": "field_name",
+                  "label": "What is measured",
+                  "type": "text",
+                  "required": true,
+                  "max": 120,
+                  "span": 2,
+                  "help": "Haemoglobin, White cell count, Typhoid (Widal)."
+                },
+                {
+                  "name": "result_type",
+                  "label": "Kind of result",
+                  "type": "select",
+                  "options": {
+                    "numeric": "A number",
+                    "text": "Free text",
+                    "boolean": "Positive or negative"
+                  },
+                  "help": "A normal range is only compared on a number."
+                },
+                {
+                  "name": "unit",
+                  "label": "Unit",
+                  "type": "text",
+                  "max": 32,
+                  "help": "What the number is counted in — g/dL, cells/µL. Leave empty for a count."
+                },
+                {
+                  "name": "normal_min",
+                  "label": "Normal from",
+                  "type": "decimal",
+                  "help": "The bottom of the healthy range, so a low result is flagged. Numbers only."
+                },
+                {
+                  "name": "normal_max",
+                  "label": "Normal to",
+                  "type": "decimal",
+                  "help": "The top of the healthy range. Leave both empty if there is no range."
+                }
+              ]
             }
           ]
         }

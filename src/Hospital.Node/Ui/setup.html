@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Set up this hospital branch</title>
+
+<!-- The same inlined brand/mark.svg the console uses; see index.html. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23005499'/%3E%3Cpath d='M14 6h4v8h8v4h-8v8h-4v-8H6v-4h8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/ui/console.css">
+</head>
+<body>
+
+<!--
+  THE FIRST SCREEN A HOSPITAL EVER SEES FROM THIS PROGRAM.
+
+  IT ASKS FOR FOUR THINGS AND EXPLAINS THE REST. A node needs the cloud's
+  address, this branch's key, this branch's identity and somewhere to keep its
+  database; everything else below already has a working answer and is here only
+  so that a hospital which needs to change one does not need a text editor.
+
+  IN THE ORDER THE INSTALLER CAN ANSWER THEM. The address first, because
+  nothing else can be checked without it; then the key, because it is what
+  proves the address; then the branch, which the node can now FETCH rather than
+  ask them to type. Everything the installer cannot know yet comes last.
+-->
+
+<main class="signin setup">
+  <form class="card signin-card setup-card" id="setup-form" autocomplete="off" novalidate>
+    <div class="signin-mark" aria-hidden="true">+</div>
+
+    <h1>Set up this branch</h1>
+
+    <p class="lede">
+      This machine is not yet running as a hospital branch. Tell it where the
+      hospital cloud is and which branch it serves, and it will do the rest.
+      Nothing here is sent anywhere except to that cloud.
+    </p>
+
+    <!--
+      WHAT IS WRONG RIGHT NOW, FROM THE NODE ITSELF, not from this page's own
+      idea of what is required. It is the same list the node prints when it
+      refuses to start, so the two can never disagree.
+    -->
+    <div class="notice is-warn" id="problems" role="status" aria-live="polite" hidden></div>
+
+    <!-- ── 1. The cloud ──────────────────────────────────────────────────── -->
+    <h2 class="setup-step">1 &nbsp;The hospital cloud</h2>
+
+    <div class="field">
+      <label for="peer">Address</label>
+      <input id="peer" name="peer" type="url" inputmode="url" placeholder="https://hkm-hsm.com"
+             autocapitalize="none" spellcheck="false" autocomplete="off">
+      <p class="hint">
+        The web address the hospital's own staff use, without a path. Leave it
+        empty to run this branch with no cloud at all — it will work, and
+        nobody will be able to sign in.
+      </p>
+      <p class="field-error" id="peer-error" hidden></p>
+    </div>
+
+    <div class="field">
+      <label for="key">This branch's sync key</label>
+      <input id="key" name="key" type="password" autocomplete="off"
+             autocapitalize="none" spellcheck="false">
+      <p class="hint">
+        Copied from Administration &rarr; Branches on the cloud. It belongs to
+        ONE branch and it is what tells the cloud which one this machine is, so
+        do not reuse another branch's.
+      </p>
+      <p class="field-error" id="key-error" hidden></p>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-quiet" id="probe">Test the connection</button>
+    </div>
+
+    <div class="notice" id="probe-notice" role="status" aria-live="polite" hidden></div>
+
+    <!-- ── 2. The branch ─────────────────────────────────────────────────── -->
+    <h2 class="setup-step">2 &nbsp;Which branch this is</h2>
+
+    <p class="lede">
+      The branch identifier goes on every record this machine writes, so it must
+      not be typed by hand if it can be fetched. Sign in as a hospital
+      administrator and pick the branch from the real list.
+    </p>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="username">Administrator username</label>
+        <input id="username" name="username" type="text" autocomplete="off"
+               autocapitalize="none" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="off">
+      </div>
+    </div>
+
+    <p class="hint">
+      Used once, to read the list. It is not saved on this machine and this node
+      never stores anybody's password.
+    </p>
+
+    <div class="actions">
+      <button type="button" class="btn btn-quiet" id="fetch-branches">Fetch the branches</button>
+    </div>
+
+    <div class="notice" id="branches-notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="field" id="branch-pick" hidden>
+      <label for="branches">Branch</label>
+      <select id="branches" name="branches"></select>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="branch-id">Branch identifier</label>
+        <input id="branch-id" name="branch-id" type="text" autocomplete="off"
+               autocapitalize="none" spellcheck="false"
+               placeholder="00000000-0000-0000-0000-000000000000">
+        <p class="field-error" id="branch-id-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="branch-code">Short code</label>
+        <input id="branch-code" name="branch-code" type="text" autocomplete="off"
+               autocapitalize="characters" spellcheck="false" placeholder="LOCAL">
+        <p class="hint">Names this machine's database, its log file and its service.</p>
+      </div>
+    </div>
+
+    <!-- ── 3. This machine ───────────────────────────────────────────────── -->
+    <h2 class="setup-step">3 &nbsp;This machine</h2>
+
+    <div class="field">
+      <label for="db">Where to keep the branch's records</label>
+      <input id="db" name="db" type="text" autocomplete="off" spellcheck="false">
+      <p class="hint">
+        One file, holding everything this branch has ever recorded. Put it
+        somewhere that is backed up and NOT inside a synchronised folder such as
+        OneDrive or Dropbox — two machines writing one database file corrupts
+        it.
+      </p>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="port">Port</label>
+        <input id="port" name="port" type="text" inputmode="numeric" autocomplete="off">
+        <p class="field-error" id="port-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="bind">Who may reach it</label>
+        <select id="bind" name="bind">
+          <option value="loopback">This computer only</option>
+          <option value="lan">Other computers on the hospital's network</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="notice is-warn" id="lan-note" hidden>
+      <strong>Serving other computers needs a certificate.</strong>
+      Patient records and sign-in tokens would otherwise cross the hospital's
+      network in clear text, so the node refuses. Tick &ldquo;make one
+      myself&rdquo; below for a self-signed certificate — each device shows a
+      warning once — or point it at the hospital's own.
+    </div>
+
+    <div class="field field-check">
+      <label>
+        <input type="checkbox" id="self-signed">
+        Make a certificate myself
+      </label>
+    </div>
+
+    <!--
+      THE HOSPITAL'S OWN CERTIFICATE, AND A WAY BACK OUT OF ONE.
+
+      Shown even though most branches will never set it, because a certificate
+      path that points at a file which is not there STOPS THE NODE — and this
+      screen is what a stopped node opens. Without these two boxes somebody
+      whose certificate moved would be sent back to a text editor by the very
+      screen built to replace it.
+    -->
+    <div class="grid-2">
+      <div class="field">
+        <label for="pfx">Certificate file</label>
+        <input id="pfx" name="pfx" type="text" autocomplete="off" spellcheck="false"
+               placeholder="leave empty for none">
+        <p class="hint">A <code>.pfx</code> from the hospital&rsquo;s own authority. Empty removes it.</p>
+        <p class="field-error" id="pfx-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="pfx-password">Certificate password</label>
+        <input id="pfx-password" name="pfx-password" type="password" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="field">
+        <label for="sync-interval">Sync every (seconds)</label>
+        <input id="sync-interval" name="sync-interval" type="text" inputmode="numeric" autocomplete="off">
+        <p class="field-error" id="sync-interval-error" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="idle">Sign out after (minutes idle)</label>
+        <input id="idle" name="idle" type="text" inputmode="numeric" autocomplete="off">
+        <p class="field-error" id="idle-error" hidden></p>
+      </div>
+    </div>
+
+    <!-- ── 4. A settings file ────────────────────────────────────────────── -->
+    <h2 class="setup-step">4 &nbsp;Or load a settings file</h2>
+
+    <p class="lede">
+      If the hospital's IT sent you a prepared settings file, load it here and
+      the boxes above fill themselves in. Check them, then save. The file is
+      read on this computer and is not uploaded anywhere.
+    </p>
+
+    <div class="field">
+      <label for="env-file">Settings file</label>
+      <input id="env-file" type="file" accept=".env,.txt,text/plain">
+      <p class="hint">Usually called <code>.env</code> or <code>hms.env</code>.</p>
+    </div>
+
+    <div class="field">
+      <label for="env-text">…or paste it</label>
+      <textarea id="env-text" rows="5" spellcheck="false" autocapitalize="none"></textarea>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn btn-quiet" id="apply-env">Fill the boxes from it</button>
+    </div>
+
+    <div class="notice" id="env-notice" role="status" aria-live="polite" hidden></div>
+
+    <!-- ── Save ──────────────────────────────────────────────────────────── -->
+    <button type="submit" class="btn btn-primary btn-block" id="save">Save and finish</button>
+
+    <div class="notice" id="save-notice" role="status" aria-live="polite" hidden></div>
+
+    <dl class="facts" id="where" hidden>
+      <div class="fact"><dt>Settings file</dt><dd id="where-file"></dd></div>
+    </dl>
+  </form>
+
+  <p class="signin-foot">
+    This screen is served only to this computer. Nothing on it can read or
+    change a patient record — the branch database is not even open yet.
+  </p>
+</main>
+
+<script src="/ui/setup.js"></script>
+</body>
+</html>

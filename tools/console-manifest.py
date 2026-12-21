@@ -44,6 +44,21 @@ CALLS = [
     ("actions", "ConsoleForms", "actions"),
 ]
 
+# Sections the cloud keeps OUT OF THE MENU on this deployment.
+#
+# READ SEPARATELY FROM `sections()` BECAUSE THE CLOUD APPLIES IT SEPARATELY.
+# `ConsoleNav::HIDDEN` is consumed by `TenantConsole::nav()`, never by
+# `sections()`: the cloud's other five declaration tables resolve their screens
+# against `sections()`, so filtering there deletes the forms, filters and record
+# pages that hang off a section instead of hiding its heading.
+#
+# The node has the same split, so the manifest carries the FLAG rather than a
+# shortened list: `ScreenService.NavAsync` drops a hidden section from the menu,
+# and `DeclarationLoader` still registers its screens so a bookmark resolves and
+# is still permission-checked. Dropping the section here instead would delete
+# those screens from the node outright, which is deleting, not hiding.
+CONSTANTS = [("hidden", "ConsoleNav", "HIDDEN")]
+
 
 def dump(project: Path) -> dict:
     """Run the cloud's own declaration methods and take their output as JSON."""
@@ -53,6 +68,8 @@ def dump(project: Path) -> dict:
             f"$m = new ReflectionMethod($ns . '{cls}', '{method}');"
             f"$out['{key}'] = $m->invoke(null);"
         )
+    for key, cls, name in CONSTANTS:
+        php.append(f"$out['{key}'] = constant($ns . '{cls}::{name}');")
     php.append("echo json_encode($out, JSON_UNESCAPED_SLASHES);")
 
     result = subprocess.run(
@@ -80,6 +97,24 @@ def main() -> None:
 
     data = dump(project)
 
+    # ── THE HIDE, STAMPED ON THE SECTION RATHER THAN APPLIED TO THE LIST ─────
+    #
+    # A flag and not a filter, because the cloud hides a MENU and keeps the
+    # screens. Stamping it here keeps the whole decision in the generated half:
+    # putting Blood bank back on a branch node is deleting a line from the
+    # cloud's `ConsoleNav::HIDDEN` and regenerating, with nothing to edit here.
+    hidden = {str(i) for i in data.pop("hidden", [])}
+    unknown = hidden - {str(section["id"]) for section in data["nav"]}
+
+    if unknown:
+        # A NAME THAT MATCHES NOTHING HIDES NOTHING, SILENTLY. The cloud's own
+        # boot does not check this list, so a section renamed on one side and
+        # not the other would show here as a menu that simply never changed.
+        sys.exit(f"ConsoleNav::HIDDEN names sections that do not exist: {sorted(unknown)}")
+
+    for section in data["nav"]:
+        section["hidden"] = str(section["id"]) in hidden
+
     # The nav arrives as sections; flatten to rows as well, because every lookup
     # the node does is by screen id and walking 19 sections to find one row is
     # the kind of thing that gets written once per call site.
@@ -100,7 +135,8 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     print(
-        f"{out}: {len(data['nav'])} sections, {len(rows)} screens, "
+        f"{out}: {len(data['nav'])} sections ({len(hidden)} hidden from the menu), "
+        f"{len(rows)} screens, "
         f"{len(data['detail'])} detail types, {len(data['actions'])} actions"
     )
 

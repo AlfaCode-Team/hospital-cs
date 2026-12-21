@@ -68,6 +68,7 @@ public static class DeclarationLoader
                 section.GetProperty("id").GetString() ?? "",
                 section.GetProperty("label").GetString() ?? "",
                 section.TryGetProperty("order", out var order) ? order.GetInt32() : 0,
+                section.TryGetProperty("hidden", out var hidden) && hidden.GetBoolean(),
                 items));
         }
 

@@ -478,6 +478,21 @@ public sealed class VisitRepository
     public Task<long> PaidTowardsAsync(string visitId, CancellationToken cancellationToken = default) =>
         Hospital.Data.Policy.ConsultationFee.PaidTowardsAsync(_db, visitId, cancellationToken);
 
+    /// <summary>
+    /// The recent paid consultation that earns this patient a free one.
+    /// </summary>
+    /// <remarks>
+    /// Same arrangement as <see cref="PaidTowardsAsync"/>: the rule is
+    /// <see cref="Hospital.Data.Policy.ConsultationGrace.FindAsync"/>, and this
+    /// exists because the service reaches a repository and not a database.
+    /// </remarks>
+    public Task<Hospital.Data.Policy.GraceWaiver?> GraceAsync(
+        string patientId,
+        string? branchId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken = default) =>
+        Hospital.Data.Policy.ConsultationGrace.FindAsync(_db, patientId, branchId, now, cancellationToken);
+
     /// <summary>Read a whole number out of a column, whatever shape it is in.</summary>
     /// <remarks>
     /// SQLITE IS DYNAMICALLY TYPED AND THIS TABLE IS ALSO WRITTEN BY THE SYNC,

@@ -67,9 +67,28 @@ public sealed class PrintService : IPrintService
 
     public const string Slip = "visit_slip";
 
+    /// <summary>
+    /// The four the cloud also writes, spelled exactly as it spells them.
+    /// </summary>
+    /// <remarks>
+    /// THE STRING IS THE JOIN BETWEEN THE TWO SYSTEMS. `hms_print_log.document`
+    /// syncs, and the count of rows carrying one value is what decides whether
+    /// the NEXT copy is stamped DUPLICATE — on either side. A branch that wrote
+    /// `bill_receipt` here would issue a second original of a receipt the cloud
+    /// had already printed, because neither would see the other's row.
+    /// </remarks>
+    public const string Receipt = "receipt";
+
+    public const string Invoice = "invoice";
+
+    public const string Prescription = "prescription";
+
+    public const string ShiftSummary = "shift_summary";
+
     private readonly PatientRepository _patients;
     private readonly VisitRepository _visits;
     private readonly PrintLogRepository _prints;
+    private readonly DocumentRepository _documents;
     private readonly SettingsRepository _settings;
     private readonly PrinterRegistry _printers;
     private readonly PrintQueue _queue;
@@ -84,6 +103,7 @@ public sealed class PrintService : IPrintService
         PatientRepository patients,
         VisitRepository visits,
         PrintLogRepository prints,
+        DocumentRepository documents,
         SettingsRepository settings,
         PrinterRegistry printers,
         PrintQueue queue,
@@ -97,6 +117,7 @@ public sealed class PrintService : IPrintService
         _patients = patients;
         _visits = visits;
         _prints = prints;
+        _documents = documents;
         _settings = settings;
         _printers = printers;
         _queue = queue;
@@ -182,6 +203,199 @@ public sealed class PrintService : IPrintService
             // arrived four minutes ago when it was forty is worse than one
             // saying nothing.
             VisitRepository.Waiting(visit, _work.Instant),
+            copy,
+            _branchCode,
+            printedAt,
+            caller.Username ?? "",
+            target?.Columns ?? EscPos.Roll80Width);
+
+        return await DeliverAsync(document, logId, target, caller, printedAt, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A receipt for one payment.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// GATED ON <c>billing</c> VIEW, which is the cloud's own gate on
+    /// <c>GET /payments/{id}/receipt</c>. Reprinting a receipt shows the holder
+    /// nothing they were not handed the first time, and a cashier who cannot
+    /// reissue one is a cashier writing it out by hand.
+    /// </para>
+    /// <para>
+    /// KEYED ON THE PAYMENT AND NOT THE BILL. A part-paid bill has several
+    /// receipts and each is a separate document with its own copy count — which
+    /// is the whole reason item 2 of the change requests and this one arrive
+    /// together. Keying on the bill would stamp the second payment's receipt
+    /// DUPLICATE because the first had been printed.
+    /// </para>
+    /// </remarks>
+    public async Task<PrintedDocumentDto> ReceiptAsync(
+        string paymentId,
+        Caller caller,
+        CancellationToken cancellationToken = default)
+    {
+        var permit = await Permit(caller, cancellationToken).ConfigureAwait(false);
+
+        permit.Require("billing", AccessLevel.View);
+
+        var payment = await _documents.PaymentAsync(paymentId, cancellationToken).ConfigureAwait(false)
+            ?? throw Missing("payment", paymentId);
+
+        var settings = await _settings.LoadAsync(_branchId, cancellationToken).ConfigureAwait(false);
+
+        var target = await _printers
+            .ForRoleAsync(PrinterRole.Receipt, cancellationToken)
+            .ConfigureAwait(false);
+
+        var (logId, copy, printedAt) = await RecordAsync(
+            Receipt, payment.Id, target?.Name, caller, cancellationToken).ConfigureAwait(false);
+
+        var document = DocumentBuilder.Receipt(
+            settings,
+            payment,
+            copy,
+            _branchCode,
+            printedAt,
+            caller.Username ?? "",
+            target?.Columns ?? EscPos.Roll80Width);
+
+        return await DeliverAsync(document, logId, target, caller, printedAt, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// An invoice for a bill — what is owed, before anything is paid.
+    /// </summary>
+    /// <remarks>
+    /// THE DUPLICATE COUNT IS KEPT UNDER <c>invoice</c> AND NOT <c>receipt</c>,
+    /// so printing an invoice and then a receipt for the same visit produces two
+    /// originals rather than an original and a copy. They are different
+    /// documents making different claims.
+    /// </remarks>
+    public async Task<PrintedDocumentDto> InvoiceAsync(
+        string billId,
+        Caller caller,
+        CancellationToken cancellationToken = default)
+    {
+        var permit = await Permit(caller, cancellationToken).ConfigureAwait(false);
+
+        permit.Require("billing", AccessLevel.View);
+
+        var bill = await _documents.BillAsync(billId, cancellationToken).ConfigureAwait(false)
+            ?? throw Missing("bill", billId);
+
+        var settings = await _settings.LoadAsync(_branchId, cancellationToken).ConfigureAwait(false);
+
+        var target = await _printers
+            .ForRoleAsync(PrinterRole.Receipt, cancellationToken)
+            .ConfigureAwait(false);
+
+        var (logId, copy, printedAt) = await RecordAsync(
+            Invoice, bill.Id, target?.Name, caller, cancellationToken).ConfigureAwait(false);
+
+        var document = DocumentBuilder.Invoice(
+            settings,
+            bill,
+            copy,
+            _branchCode,
+            printedAt,
+            caller.Username ?? "",
+            target?.Columns ?? EscPos.Roll80Width);
+
+        return await DeliverAsync(document, logId, target, caller, printedAt, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A prescription slip, for the patient to carry to the pharmacy.
+    /// </summary>
+    /// <remarks>
+    /// GATED ON <c>pos</c> VIEW, which is the cloud's gate on
+    /// <c>GET /prescriptions/{id}</c>. The pharmacy holds it outright and the
+    /// front desk holds <c>create</c>, so both can reprint a slip a patient has
+    /// lost between the consulting room and the dispensary — which is the
+    /// journey the slip exists for.
+    /// </remarks>
+    public async Task<PrintedDocumentDto> PrescriptionAsync(
+        string prescriptionId,
+        Caller caller,
+        CancellationToken cancellationToken = default)
+    {
+        var permit = await Permit(caller, cancellationToken).ConfigureAwait(false);
+
+        permit.Require("pos", AccessLevel.View);
+
+        var prescription = await _documents
+            .PrescriptionAsync(prescriptionId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw Missing("prescription", prescriptionId);
+
+        var settings = await _settings.LoadAsync(_branchId, cancellationToken).ConfigureAwait(false);
+
+        var target = await _printers
+            .ForRoleAsync(PrinterRole.Receipt, cancellationToken)
+            .ConfigureAwait(false);
+
+        var (logId, copy, printedAt) = await RecordAsync(
+            Prescription, prescription.Id, target?.Name, caller, cancellationToken).ConfigureAwait(false);
+
+        var document = DocumentBuilder.Prescription(
+            settings,
+            prescription,
+            copy,
+            _branchCode,
+            printedAt,
+            caller.Username ?? "",
+            target?.Columns ?? EscPos.Roll80Width);
+
+        return await DeliverAsync(document, logId, target, caller, printedAt, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A till's shift summary.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THE REPORT PRINTER, NOT THE TILL ROLL. A shift summary is signed by two
+    /// people and filed, so it wants the sheet of paper
+    /// <see cref="PrinterRole.Report"/> names — and falls back to whatever is
+    /// configured when a branch has only one printer.
+    /// </para>
+    /// <para>
+    /// GATED ON <c>reports</c> VIEW, where a cashier sits at <c>V</c>: she may
+    /// print the summary of a till and not alter it. This node cannot alter one
+    /// in any case — it has no till lifecycle, and the three shift actions are
+    /// refused by <c>ActionPlanner.Policy</c> — so the summary is a reprint of
+    /// what the cloud reconciled.
+    /// </para>
+    /// </remarks>
+    public async Task<PrintedDocumentDto> ShiftSummaryAsync(
+        string shiftId,
+        Caller caller,
+        CancellationToken cancellationToken = default)
+    {
+        var permit = await Permit(caller, cancellationToken).ConfigureAwait(false);
+
+        permit.Require("reports", AccessLevel.View);
+
+        var shift = await _documents.ShiftAsync(shiftId, cancellationToken).ConfigureAwait(false)
+            ?? throw Missing("shift", shiftId);
+
+        var settings = await _settings.LoadAsync(_branchId, cancellationToken).ConfigureAwait(false);
+
+        var target = await _printers
+            .ForRoleAsync(PrinterRole.Report, cancellationToken)
+            .ConfigureAwait(false);
+
+        var (logId, copy, printedAt) = await RecordAsync(
+            ShiftSummary, shift.Id, target?.Name, caller, cancellationToken).ConfigureAwait(false);
+
+        var document = DocumentBuilder.ShiftSummary(
+            settings,
+            shift,
             copy,
             _branchCode,
             printedAt,

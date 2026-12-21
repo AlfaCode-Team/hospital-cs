@@ -40,7 +40,12 @@ param(
     # INSTALLFOLDER. Still settable by hand for a reconfiguration run.
     [string] $InstallFolder = $PSScriptRoot,
 
-    [Alias('Root')][string] $DataRoot   = 'C:\ProgramData\HKM Hospital',
+    # EMPTY, LIKE THE REST. It used to default to the ProgramData path here,
+    # which meant a reconfiguration run that did not name -Root moved a branch's
+    # database back to the default location — silently, because the node then
+    # opened a new empty file rather than failing. Empty now means "keep where
+    # it is", worked out from the HMS_DB_PATH already in .env.
+    [Alias('Root')][string] $DataRoot   = '',
     [Alias('Id')]  [string] $BranchId   = '',
     [Alias('Code')][string] $BranchCode = '',
     [Alias('Url')] [string] $PeerUrl    = '',
@@ -80,15 +85,42 @@ function Resolve-Setting {
     return $Fallback
 }
 
-$dataRootValue = Resolve-Setting -Key '#DATAROOT' -Given $DataRoot -Fallback 'C:\ProgramData\HKM Hospital'
+# ── Where the data root is, when nobody says ────────────────────────────────
+# THIS USED TO READ Resolve-Setting -Key '#DATAROOT', WHICH COULD NEVER MATCH.
+# The parser above skips every line beginning with '#', so no key called
+# '#DATAROOT' can exist in $existing and that arm was dead: the answer always
+# came from the parameter, which always had a value. It looked like a read-back
+# and was not one.
+#
+# There is no HMS_DATA_ROOT in .env to read — the root is not a setting the node
+# has, it is the directory the two settings it does have are built from. So it
+# comes back out of HMS_DB_PATH, which is <root>\data\<slug>.sqlite: two parents
+# up is the root this branch has actually been using.
+$dataRootValue = $DataRoot.Trim()
+if ([string]::IsNullOrWhiteSpace($dataRootValue) -and $existing.Contains('HMS_DB_PATH')) {
+    $recordedDataDir = Split-Path -Parent ([string]$existing['HMS_DB_PATH'])
+    if (-not [string]::IsNullOrWhiteSpace($recordedDataDir)) {
+        $dataRootValue = Split-Path -Parent $recordedDataDir
+    }
+}
+if ([string]::IsNullOrWhiteSpace($dataRootValue)) {
+    $dataRootValue = 'C:\ProgramData\HKM Hospital'
+}
 
+# THE FALLBACKS IN THIS TABLE ARE NOW THE ONLY COPY OF THE DEFAULTS.
+# Package.wxs used to declare LOCAL, 8787, loopback and the production URL as
+# MSI property defaults as well; four of those are gone, because an installer
+# default is indistinguishable from an operator's answer and so blanked a
+# working branch on every upgrade. 8787 and loopback stay there too, because
+# the Start-menu shortcut needs a port at install time — those two are declared
+# in both places on purpose, and the pair must be changed together.
 $settings = [ordered]@{
     'HMS_BRANCH_ID'      = Resolve-Setting 'HMS_BRANCH_ID'      $BranchId
     'HMS_BRANCH_CODE'    = Resolve-Setting 'HMS_BRANCH_CODE'    $BranchCode 'LOCAL'
-    'HMS_SYNC_PEER_URL'  = Resolve-Setting 'HMS_SYNC_PEER_URL'  $PeerUrl
+    'HMS_SYNC_PEER_URL'  = Resolve-Setting 'HMS_SYNC_PEER_URL'  $PeerUrl    'https://hkm-hsm.com'
     'HMS_SYNC_KEY'       = Resolve-Setting 'HMS_SYNC_KEY'       $SyncKey
-    'HMS_HTTP_PORT'      = Resolve-Setting 'HMS_HTTP_PORT'      $HttpPort '8787'
-    'HMS_HTTP_BIND'      = Resolve-Setting 'HMS_HTTP_BIND'      $HttpBind 'loopback'
+    'HMS_HTTP_PORT'      = Resolve-Setting 'HMS_HTTP_PORT'      $HttpPort   '8787'
+    'HMS_HTTP_BIND'      = Resolve-Setting 'HMS_HTTP_BIND'      $HttpBind   'loopback'
 }
 
 if ([string]::IsNullOrWhiteSpace($settings['HMS_BRANCH_ID'])) {

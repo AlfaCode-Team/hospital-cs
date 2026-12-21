@@ -12,7 +12,7 @@ using Hkm.Plugin.HttpRouting.Api.Contracts;
 namespace Hospital.Node;
 
 /// <summary>
-/// The browser console this node serves to itself: three files, embedded.
+/// The browser console this node serves to itself: five files, embedded.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -95,6 +95,31 @@ public static class ConsoleUi
         return routes;
     }
 
+    /// <summary>Declare the FIRST-OPEN setup screen's routes instead of the console's.</summary>
+    /// <remarks>
+    /// <para>
+    /// THE SAME ADDRESS, A DIFFERENT SCREEN. A node that has never been told
+    /// which branch it is serves setup at <c>/</c>, because the instruction
+    /// somebody is given — open http://127.0.0.1:8787 — has to be the same one
+    /// before and after the node knows who it is. There is no second port to
+    /// explain and no second thing to remember.
+    /// </para>
+    /// <para>
+    /// IT SHARES THE CONSOLE'S STYLESHEET, so the first screen a hospital ever
+    /// sees looks like every screen after it. The two differ in one file.
+    /// </para>
+    /// </remarks>
+    public static RouteBuilder AddSetup(this RouteBuilder routes)
+    {
+        ArgumentNullException.ThrowIfNull(routes);
+
+        routes.Get("/", Serve("ui/setup.html"), name: "setup.index");
+        routes.Get("/ui/console.css", Serve("ui/console.css"), name: "setup.css");
+        routes.Get("/ui/setup.js", Serve("ui/setup.js"), name: "setup.js");
+
+        return routes;
+    }
+
     private static RouteHandler Serve(string name) =>
         async context =>
         {
@@ -162,6 +187,8 @@ public static class ConsoleUi
             ("ui/index.html", "text/html; charset=utf-8"),
             ("ui/console.css", "text/css; charset=utf-8"),
             ("ui/console.js", "text/javascript; charset=utf-8"),
+            ("ui/setup.html", "text/html; charset=utf-8"),
+            ("ui/setup.js", "text/javascript; charset=utf-8"),
         };
 
         var assets = new Dictionary<string, Asset>(wanted.Length, StringComparer.Ordinal);

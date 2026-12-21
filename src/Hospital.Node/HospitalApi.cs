@@ -382,6 +382,52 @@ public static class HospitalApi
                 static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
             name: "print.slip");
 
+        // ── THE FOUR A CASHIER'S SCREEN ISSUES ───────────────────────────
+        //
+        // Item 1 of the 20 December change requests: "Add one on the bill
+        // screen for receipt, invoice, prescription and shift summary."
+        //
+        // EACH IS KEYED ON ITS OWN RECORD AND NOT ON THE BILL. A receipt
+        // belongs to a PAYMENT — a part-paid bill has several, each its own
+        // document with its own copy count — and a prescription and a shift
+        // belong to neither. Hanging all four off `/bills/{id}` would have made
+        // the second payment's receipt come out stamped DUPLICATE.
+        routes.Post(
+            "/api/hms/payments/{id:uuid}/receipt",
+            Dispatch<PrintReference>(
+                actions,
+                json,
+                "print.receipt",
+                static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
+            name: "print.receipt");
+
+        routes.Post(
+            "/api/hms/bills/{id:uuid}/invoice",
+            Dispatch<PrintReference>(
+                actions,
+                json,
+                "print.invoice",
+                static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
+            name: "print.invoice");
+
+        routes.Post(
+            "/api/hms/prescriptions/{id:uuid}/print",
+            Dispatch<PrintReference>(
+                actions,
+                json,
+                "print.prescription",
+                static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
+            name: "print.prescription");
+
+        routes.Post(
+            "/api/hms/shifts/{id:uuid}/summary",
+            Dispatch<PrintReference>(
+                actions,
+                json,
+                "print.shift-summary",
+                static (body, context) => body with { Id = context.RouteValue("id") ?? body.Id }),
+            name: "print.shift-summary");
+
         // The spool — PRN-5. A document whose printer was off is rendered,
         // logged and parked; these three are how it finally reaches paper or is
         // formally given up on.
