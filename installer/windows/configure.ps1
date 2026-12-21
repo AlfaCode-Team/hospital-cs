@@ -26,8 +26,8 @@
 # THE SHORT ALIASES ARE FOR THE MSI, AND THEY ARE NOT DECORATION.
 # CustomAction/@Target is capped at 255 characters and ICE03 fails the build
 # above it. Spelled out, the installer's command line is 336 characters; with
-# these aliases and $PSScriptRoot standing in for -InstallFolder it is 237, and
-# the margin is 18. Adding another setting here means re-measuring that command
+# these aliases and $PSScriptRoot standing in for -InstallFolder it is 239, and
+# the margin is 16. Adding another setting here means re-measuring that command
 # in Package.wxs, not just adding a parameter.
 #
 # Aliases rather than renaming: the long names are what the documentation above
@@ -38,11 +38,14 @@
 param(
     # Defaults to the folder this script sits in, which under the MSI is
     # INSTALLFOLDER. Still settable by hand for a reconfiguration run.
-    [string] $InstallFolder = $PSScriptRoot,
+    # NOT DEFAULTED HERE: under `powershell.exe -File` on Windows PowerShell 5.1
+    # $PSScriptRoot is still empty while the param block is evaluated, so a
+    # default of $PSScriptRoot made every MSI install fail. Resolved below.
+    [string] $InstallFolder = '',
 
     # EMPTY, LIKE THE REST. It used to default to the ProgramData path here,
     # which meant a reconfiguration run that did not name -Root moved a branch's
-    # database back to the default location — silently, because the node then
+    # database back to the default location - silently, because the node then
     # opened a new empty file rather than failing. Empty now means "keep where
     # it is", worked out from the HMS_DB_PATH already in .env.
     [Alias('Root')][string] $DataRoot   = '',
@@ -54,8 +57,12 @@ param(
     [Alias('Bind')][string] $HttpBind   = ''
 )
 
+if ([string]::IsNullOrWhiteSpace($InstallFolder)) { $InstallFolder = $PSScriptRoot }
+if ([string]::IsNullOrWhiteSpace($InstallFolder) -and $MyInvocation.MyCommand.Path) {
+    $InstallFolder = Split-Path -Parent $MyInvocation.MyCommand.Path
+}
 if ([string]::IsNullOrWhiteSpace($InstallFolder)) {
-    throw 'InstallFolder is empty and $PSScriptRoot is unset. Pass -InstallFolder.'
+    throw 'InstallFolder is empty and the script folder could not be found. Pass -InstallFolder.'
 }
 
 $ErrorActionPreference = 'Stop'
@@ -63,7 +70,7 @@ Set-StrictMode -Version Latest
 
 $envPath = Join-Path $InstallFolder '.env'
 
-# ── What the file says today ────────────────────────────────────────────────
+# -- What the file says today ------------------------------------------------
 # Parsed the same way EnvFile.cs parses it, minus the quoting rules: this script
 # only ever reads back values it wrote itself, and it writes them unquoted.
 $existing = [ordered]@{}
@@ -85,14 +92,14 @@ function Resolve-Setting {
     return $Fallback
 }
 
-# ── Where the data root is, when nobody says ────────────────────────────────
+# -- Where the data root is, when nobody says --------------------------------
 # THIS USED TO READ Resolve-Setting -Key '#DATAROOT', WHICH COULD NEVER MATCH.
 # The parser above skips every line beginning with '#', so no key called
 # '#DATAROOT' can exist in $existing and that arm was dead: the answer always
 # came from the parameter, which always had a value. It looked like a read-back
 # and was not one.
 #
-# There is no HMS_DATA_ROOT in .env to read — the root is not a setting the node
+# There is no HMS_DATA_ROOT in .env to read - the root is not a setting the node
 # has, it is the directory the two settings it does have are built from. So it
 # comes back out of HMS_DB_PATH, which is <root>\data\<slug>.sqlite: two parents
 # up is the root this branch has actually been using.
@@ -112,7 +119,7 @@ if ([string]::IsNullOrWhiteSpace($dataRootValue)) {
 # MSI property defaults as well; four of those are gone, because an installer
 # default is indistinguishable from an operator's answer and so blanked a
 # working branch on every upgrade. 8787 and loopback stay there too, because
-# the Start-menu shortcut needs a port at install time — those two are declared
+# the Start-menu shortcut needs a port at install time - those two are declared
 # in both places on purpose, and the pair must be changed together.
 $settings = [ordered]@{
     'HMS_BRANCH_ID'      = Resolve-Setting 'HMS_BRANCH_ID'      $BranchId
@@ -131,7 +138,21 @@ if ([string]::IsNullOrWhiteSpace($settings['HMS_BRANCH_ID'])) {
            "HMS_BRANCH_ID=<the id> on the msiexec command line.")
 }
 
-# ── Where the database and the logs live ────────────────────────────────────
+# THE SAME SHAPE CHECK THE BRANCH PAGE RUNS (CustomActions\BranchIdCheck.cs),
+# for the installs that never show the page: msiexec /qn, and an upgrade whose
+# remembered id was mistyped before the page checked anything. Same rule, same
+# normalisation to the cloud's dashed lowercase form.
+$parsedId = [Guid]::Empty
+$rawId = ([string]$settings['HMS_BRANCH_ID']).Trim()
+if (-not ([Guid]::TryParseExact($rawId, 'D', [ref]$parsedId) -or
+          [Guid]::TryParseExact($rawId, 'N', [ref]$parsedId))) {
+    throw ("'$rawId' is not a branch id. A branch id is 36 characters with dashes, " +
+           "for example 9f3c7b21-4a8e-4c2d-b1f0-6e2a9d4c8b17 - copy it from the cloud, " +
+           "Administration then Branches. A branch code such as KLA is not a branch id.")
+}
+$settings['HMS_BRANCH_ID'] = $parsedId.ToString('D')
+
+# -- Where the database and the logs live ------------------------------------
 $dataDir = Join-Path $dataRootValue 'data'
 $logDir  = Join-Path $dataRootValue 'logs'
 foreach ($dir in @($dataRootValue, $dataDir, $logDir)) {
@@ -147,7 +168,7 @@ if ([string]::IsNullOrWhiteSpace($slug)) { $slug = 'local' }
 $settings['HMS_DB_PATH'] = Join-Path $dataDir ("$slug.sqlite")
 $settings['HMS_LOG_DIR'] = $logDir
 
-# ── Write it ────────────────────────────────────────────────────────────────
+# -- Write it ----------------------------------------------------------------
 # NO BOM. EnvFile.cs strips one from the first line because a Windows editor
 # puts it there, but relying on that from the installer would mean the one file
 # we generate ourselves needs the one workaround we wrote for other people.
@@ -168,7 +189,7 @@ foreach ($key in $settings.Keys) {
     [string]::Join("`r`n", $lines) + "`r`n",
     (New-Object System.Text.UTF8Encoding($false)))
 
-# ── Shut the file ───────────────────────────────────────────────────────────
+# -- Shut the file -----------------------------------------------------------
 # PROGRAM FILES IS READABLE BY EVERY ACCOUNT ON THE MACHINE. That is correct for
 # a program and wrong for a credential, and EnvFile.cs's own exposure warning is
 # POSIX-only, so on Windows nothing would ever say so. Inheritance off, then two
@@ -185,5 +206,5 @@ Write-Output "  logs     $($settings['HMS_LOG_DIR'])"
 Write-Output "  console  http://127.0.0.1:$($settings['HMS_HTTP_PORT'])/"
 if ([string]::IsNullOrWhiteSpace($settings['HMS_SYNC_KEY']) -or
     [string]::IsNullOrWhiteSpace($settings['HMS_SYNC_PEER_URL'])) {
-    Write-Output "  cloud    NOT configured — this node will serve, but it will not sync and nobody can sign in."
+    Write-Output "  cloud    NOT configured - this node will serve, but it will not sync and nobody can sign in."
 }

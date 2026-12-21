@@ -25,6 +25,16 @@
 
   <Fragment>
     <!--
+      THE BRANCH ID CHECK, compiled from CustomActions\BranchIdCheck.cs. In this
+      fragment so the UIRef that pulls in the page pulls this in with it.
+      Immediate and impersonated: it only reads and sets two properties.
+    -->
+    <Binary Id="NodeCustomActions"
+            SourceFile="$(NodeCustomActions.TargetDir)$(NodeCustomActions.TargetName).CA.dll" />
+    <CustomAction Id="CheckBranchId" BinaryRef="NodeCustomActions" DllEntry="CheckBranchId"
+                  Execute="immediate" Return="check" />
+
+    <!--
       THE Id IS NOT DECORATION — IT IS WHAT MAKES THIS FILE REACH THE MSI.
       A fragment the linker cannot see a reference to is dropped without a
       word, which is what happened to this page between 15 and 20 December
@@ -128,15 +138,49 @@
 
       </Dialog>
 
-      <!-- Order 5 beats WixUI_InstallDir's own Order 4. See the note above. -->
+      <!-- What a wrong branch id gets: what one looks like, and where to copy it. -->
+      <Dialog Id="BranchIdInvalidDlg" Width="270" Height="100" Title="[ProductName] Setup">
+        <Control Id="Message" Type="Text" X="15" Y="12" Width="240" Height="56" NoPrefix="yes"
+                 Text="That is not a branch id. A branch id is 36 characters with dashes, for example 9f3c7b21-4a8e-4c2d-b1f0-6e2a9d4c8b17. Copy it from the cloud: Administration, then Branches. (A branch code such as KLA goes in the box below it.)" />
+        <Control Id="OK" Type="PushButton" X="107" Y="75" Width="56" Height="17"
+                 Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <!--
+        Order 5 beats WixUI_InstallDir's own Order 4. See the note above.
+
+        NO WIXUI_INSTALLDIR_VALID CONDITION. That property belonged to WiX 3's
+        WixUIValidatePath; WixUI 6 validates the folder with CheckTargetPath at
+        Order 1 instead (an invalid folder stops the click right there) and
+        never sets WIXUI_INSTALLDIR_VALID. Conditioned on it, this event never
+        fired, Order 4 won, and every install went from the folder page straight
+        to VerifyReadyDlg - the branch page was never shown, the branch id was
+        always empty, and ConfigureNode failed the install with error 1722.
+        Check the ControlEvent table of the built MSI after touching this.
+      -->
       <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog"
                Value="BranchSettingsDlg" Order="5"
-               Condition="WIXUI_INSTALLDIR_VALID = &quot;1&quot;" />
+               Condition="1" />
 
       <Publish Dialog="BranchSettingsDlg" Control="Back" Event="NewDialog"
                Value="InstallDirDlg" Order="1" />
+      <!--
+        NEXT CHECKS THE ID BEFORE IT LEAVES THE PAGE. CheckBranchId sets
+        HMS_BRANCH_ID_OK and normalises the id; the two events after it read the
+        verdict, so exactly one of them fires. Before this, any text at all got
+        through - a 31-character id was accepted, written to .env, and only
+        failed later as a branch the cloud had never heard of.
+      -->
+      <Publish Dialog="BranchSettingsDlg" Control="Next" Event="DoAction"
+               Value="CheckBranchId" Order="1" />
+      <Publish Dialog="BranchSettingsDlg" Control="Next" Event="SpawnDialog"
+               Value="BranchIdInvalidDlg" Order="2"
+               Condition="HMS_BRANCH_ID_OK &lt;&gt; &quot;1&quot;" />
       <Publish Dialog="BranchSettingsDlg" Control="Next" Event="NewDialog"
-               Value="VerifyReadyDlg" Order="1" />
+               Value="VerifyReadyDlg" Order="3"
+               Condition="HMS_BRANCH_ID_OK = &quot;1&quot;" />
 
       <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog"
                Value="BranchSettingsDlg" Order="5" Condition="NOT Installed" />

@@ -284,6 +284,9 @@
       <Directory Id="ShortcutFolder" Name="HKM Hospital" />
     </StandardDirectory>
 
+    <!-- Under Scope="perMachine" this is the PUBLIC desktop: every account sees it. -->
+    <StandardDirectory Id="DesktopFolder" />
+
     <!--
       THE WHOLE PUBLISH OUTPUT, WHATEVER IT IS. Listing files by name here
       fails the same way in every project that has tried it: a new native
@@ -353,10 +356,30 @@
       </RegistryKey>
     </Component>
 
+    <!--
+      THE SAME LINK ON THE DESKTOP. Reception staff look for an icon to
+      double-click, not a Start-menu folder. Same target and icon as the
+      Start-menu entry, so the two cannot disagree about the port. Its own
+      component so its key path is its own; the HKLM key path is correct for a
+      per-machine install for the reason given on ICE38 in HospitalNode.wixproj.
+    -->
+    <Component Id="DesktopConsoleShortcut" Directory="DesktopFolder"
+               Guid="3E9A6C1F-5B27-4D84-A0C3-8F1D2B7E4A96">
+      <util:InternetShortcut
+          Id="DesktopConsoleLink"
+          Name="Hospital console"
+          Target="http://127.0.0.1:[HMS_HTTP_PORT]/"
+          IconFile="[INSTALLFOLDER]Hospital.Node.exe"
+          IconIndex="0" />
+      <RegistryValue Root="HKLM" Key="Software\AlfaCode Team\HKM Hospital Node"
+                     Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+
     <Feature Id="Main" Title="HKM Hospital branch node" Level="1">
       <ComponentGroupRef Id="PublishedFiles" />
       <ComponentRef Id="ConfigureScript" />
       <ComponentRef Id="ConsoleShortcut" />
+      <ComponentRef Id="DesktopConsoleShortcut" />
       <ComponentRef Id="RememberedSettings" />
     </Feature>
 
@@ -381,7 +404,7 @@
       ════════════════════════════════════════════════════════════════════
     -->
     <!--
-      THIS COMMAND LINE IS 237 CHARACTERS AND THE CEILING IS 255.
+      THIS COMMAND LINE IS 239 CHARACTERS AND THE CEILING IS 255.
       CustomAction/@Target is capped there, and ICE03 fails the BUILD above it -
       which is how this was found, after the MSI compiled and linked clean.
       Spelled out (-NoProfile, -InstallFolder, -BranchCode and the rest) it is
@@ -394,7 +417,7 @@
       limit.
     -->
     <CustomAction Id="ConfigureNode" Directory="INSTALLFOLDER"
-                  ExeCommand="powershell.exe -nop -ni -ep Bypass -f &quot;[INSTALLFOLDER]configure.ps1&quot; -Root &quot;[HMS_DATA_ROOT]&quot; -Id &quot;[HMS_BRANCH_ID]&quot; -Code &quot;[HMS_BRANCH_CODE]&quot; -Url &quot;[HMS_SYNC_PEER_URL]&quot; -Key &quot;[HMS_SYNC_KEY]&quot; -Port &quot;[HMS_HTTP_PORT]&quot; -Bind &quot;[HMS_HTTP_BIND]&quot;"
+                  ExeCommand="powershell.exe -nop -noni -ep Bypass -f &quot;[INSTALLFOLDER]configure.ps1&quot; -Root &quot;[HMS_DATA_ROOT]&quot; -Id &quot;[HMS_BRANCH_ID]&quot; -Code &quot;[HMS_BRANCH_CODE]&quot; -Url &quot;[HMS_SYNC_PEER_URL]&quot; -Key &quot;[HMS_SYNC_KEY]&quot; -Port &quot;[HMS_HTTP_PORT]&quot; -Bind &quot;[HMS_HTTP_BIND]&quot;"
                   Execute="deferred" Impersonate="no" Return="check" />
 
     <CustomAction Id="InstallNodeService" Directory="INSTALLFOLDER"

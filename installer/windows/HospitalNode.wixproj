@@ -77,4 +77,12 @@
     <PackageReference Include="WixToolset.Util.wixext" Version="6.0.2" />
   </ItemGroup>
 
+  <!--
+    The branch id check the branch page runs on Next. Referencing it here builds
+    it and defines $(NodeCustomActions.TargetDir) / .TargetName for the .wxs.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="CustomActions\NodeCustomActions.csproj" />
+  </ItemGroup>
+
 </Project>

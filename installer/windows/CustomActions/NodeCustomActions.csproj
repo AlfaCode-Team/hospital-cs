@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    THE INSTALLER'S ONE PIECE OF COMPILED CODE: it checks the branch id while the
+    branch page is still on screen. Windows Installer conditions can compare a
+    property with a string but cannot test its SHAPE, so without this a typo was
+    only discovered by configure.ps1, after the files were copied - as error
+    1722 and a full rollback, with the dialog that could have fixed it gone.
+
+    net472 BECAUSE THAT IS WHAT A DTF CUSTOM ACTION RUNS ON: the .NET Framework
+    that ships with Windows, not the self-contained .NET 10 the node carries.
+    The root Directory.Build.props targets net10.0 for everything else; this
+    overrides it. ImplicitUsings and Nullable are off because their net10.0
+    assumptions do not hold for net472.
+
+    NOT IN Hospital.slnx. The solution is built on Linux and macOS by CI, and a
+    DTF custom action is Windows-only; HospitalNode.wixproj builds it through its
+    ProjectReference.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Dtf.CustomAction" Version="6.0.2" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

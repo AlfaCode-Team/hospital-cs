@@ -18,6 +18,18 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **A Hospital console icon on the desktop.** The installer now puts the same
+  link the Start menu has on the shared desktop, so reception staff have
+  something to double-click. Uninstalling removes it.
+- **The installer checks the branch id before it moves on.** Next on the branch
+  page refuses anything that is not a branch id — 36 characters with dashes, as
+  listed under Administration → Branches — and says what one looks like, with
+  the page still open to correct it. The 32-digit form without dashes is
+  accepted and written in the cloud's dashed lowercase form. A silent
+  `msiexec /qn` install gets the same check from `configure.ps1`, with the same
+  explanation in the install log. Before this, a 31-character id was accepted,
+  installed and only failed later as a branch the cloud had never heard of.
+
 - **A setup screen on first open, instead of a refusal to start.** A node that
   has never been told which branch it is now serves a form at the address it
   would have served the console on — `http://127.0.0.1:8787` — where the cloud's
@@ -114,6 +126,22 @@ running the release workflow with a version typed into it.
   branch cannot raise a bill, so a visit opened here is never gated.
 
 ### Fixed
+
+- **The Windows installer failed on every machine with error 1722** ("There is a
+  problem with this Windows Installer package") and rolled itself back. Four
+  separate faults, each enough on its own:
+  - The branch page was never shown. It was chained in on
+    `WIXUI_INSTALLDIR_VALID`, a WiX 3 property WiX 6 no longer sets, so Next
+    went from the folder page straight to Ready, and the install ran with no
+    branch id.
+  - `configure.ps1` did not parse in Windows PowerShell 5.1. It was UTF-8
+    without a byte-order mark, which 5.1 reads as Windows-1252, and the last
+    byte of an em dash in it became a closing quote. It is plain ASCII now.
+  - The custom action passed `-ni` to `powershell.exe`, which is not one of its
+    switches, so the rest of the line ran as a command and the script never
+    started. It is `-noni`.
+  - `$PSScriptRoot` is empty in a parameter default under `-File` in 5.1, so the
+    script could not find its own folder. It is resolved in the body now.
 
 - **Four kinds of record showed an empty heading.** A visit, an ANC pregnancy, a
   DHIS2 return and a delivery name the fields at the top of their record
