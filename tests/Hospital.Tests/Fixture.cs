@@ -147,6 +147,12 @@ public sealed class Fixture : IAsyncDisposable
     {
         await Database.DisposeAsync().ConfigureAwait(false);
 
+        // A disposed connection goes back to Microsoft.Data.Sqlite's pool, still
+        // holding the file open — and Windows will not delete an open file. So
+        // every fixture's folder was left behind, ~2.5 MB a test, until the
+        // runs had filled the disk. Empty the pool first.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
         try
         {
             Directory.Delete(_directory, recursive: true);

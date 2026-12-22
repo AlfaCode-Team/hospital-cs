@@ -221,6 +221,69 @@ public static class TillTests
             Assert.Equal("2026-12-22 21:30", till["mustCloseBy"]);
         });
 
+        tests.Add("till", "a till left open past its shift is closed at the deadline, uncounted, and the admins told", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+            var service = await ServiceAsync(fixture, At(10, 0));
+
+            await WriteAsync(service, "shift.open", Cashier, ("opening_float", "10000"));
+            var shiftId = await OpenShiftAsync(fixture);
+
+            await fixture.SeedAsync("hms_bills", "b1", 1, Ts, ("bill_no", "BILL-b1"), ("status", "open"));
+            await fixture.SeedAsync(
+                "hms_payments", "p1", 1, Ts,
+                ("receipt_no", "R-1"), ("bill_id", "b1"), ("amount", 7000), ("method", "cash"),
+                ("paid_at", Ts), ("shift_id", shiftId));
+
+            // Before the day shift ends at 20:00, nothing is touched.
+            var early = await Keeper(fixture, At(19, 59)).CloseOverdueAsync();
+            Assert.Equal(0, early.Closed);
+            Assert.Equal(1, early.Skipped);
+
+            var late = await Keeper(fixture, At(20, 5)).CloseOverdueAsync();
+            Assert.Equal(1, late.Closed);
+
+            var shift = await fixture.Database.QueryOneAsync(
+                "SELECT * FROM hms_shifts WHERE id = :id", new Dictionary<string, object?> { ["id"] = shiftId });
+
+            // Closed at the deadline (20:00 Kampala is 17:00 UTC), not when the timer noticed.
+            Assert.Equal("2026-12-22 17:00:00", shift!["closed_at"]);
+            Assert.Equal(17000L, shift["expected_cash"]);
+            Assert.True(shift["counted_cash"] is null, "an uncounted drawer was given a count.");
+            Assert.True(shift["difference"] is null, "an uncounted drawer was given a difference.");
+            Assert.True(((string)shift["close_note"]!).Contains("not counted", StringComparison.Ordinal), (string)shift["close_note"]!);
+
+            var alert = await fixture.Database.QueryOneAsync(
+                "SELECT kind, audience_role FROM hms_notifications WHERE entity_id = :id",
+                new Dictionary<string, object?> { ["id"] = shiftId });
+            Assert.Equal("shift.auto_closed", alert!["kind"]);
+            Assert.Equal("admin", alert["audience_role"]);
+
+            // Once closed it stays closed: a second pass finds nothing.
+            var again = await Keeper(fixture, At(20, 6)).CloseOverdueAsync();
+            Assert.Equal(0, again.Closed + again.Skipped);
+        });
+
+        tests.Add("till", "an extended till is not closed before its extension runs out", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+            var service = await ServiceAsync(fixture, At(10, 0));
+
+            await WriteAsync(service, "shift.open", Cashier);
+            var shiftId = await OpenShiftAsync(fixture);
+            await WriteAsync(service, "shift.extend", Admin, ("shift_id", shiftId), ("minutes", "90"));
+
+            var during = await Keeper(fixture, At(21, 0)).CloseOverdueAsync();
+            Assert.Equal(0, during.Closed);
+
+            var after = await Keeper(fixture, At(21, 31)).CloseOverdueAsync();
+            Assert.Equal(1, after.Closed);
+
+            var shift = await fixture.Database.QueryOneAsync(
+                "SELECT closed_at FROM hms_shifts WHERE id = :id", new Dictionary<string, object?> { ["id"] = shiftId });
+            Assert.Equal("2026-12-22 18:30:00", shift!["closed_at"]);
+        });
+
         tests.Add("till", "the till's actions are offered as working on this node", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();
@@ -272,6 +335,9 @@ public static class TillTests
 
         return (string)row!["id"]!;
     }
+
+    private static TillKeeper Keeper(Fixture fixture, TimeProvider time) =>
+        new(fixture.Database, fixture.Work, fixture.Audit, fixture.BranchId, time);
 
     /// <summary>A moment on 22 December 2026, Kampala time.</summary>
     private static FixedClock At(int hour, int minute) =>

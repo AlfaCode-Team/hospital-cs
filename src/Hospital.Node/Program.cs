@@ -22,6 +22,7 @@ using Hospital.Data.Printing;
 using Hospital.Node;
 using Hospital.Node.Setup;
 using Hospital.Screens;
+using Hospital.Screens.Application;
 using Hospital.Sync;
 using Hospital.Sync.Api.Contracts;
 
@@ -50,6 +51,9 @@ using Hospital.Sync.Api.Contracts;
 var configuration = EnvFile.Load();
 var settings = NodeSettings.FromEnvironment();
 var owned = new List<IAsyncDisposable>();
+
+// The local database, once BuildKernel has opened it: the till timer needs it.
+IDatabasePort? localDatabase = null;
 NodeBinding? binding = null;
 
 var options = new ServiceHostOptions
@@ -277,6 +281,18 @@ IReadOnlyList<IHostedComponent> BuildComponents()
             logger));
     }
 
+    // THE TILL CLOSER, ALWAYS. It needs only the local database, and a branch
+    // that is offline is the one whose tills nobody upstairs is watching.
+    if (localDatabase is not null && settings.BranchId.Length > 0)
+    {
+        var tillWork = new UnitOfWork(localDatabase, SystemClock.Instance, settings.BranchId);
+
+        components.Add(new TillTimer(
+            new TillKeeper(localDatabase, tillWork, new AuditTrail(localDatabase, tillWork, logger), settings.BranchId),
+            TimeSpan.FromMinutes(1),
+            logger));
+    }
+
     Banner();
 
     return components;
@@ -290,6 +306,7 @@ Kernel BuildKernel()
         .GetResult();
 
     owned.Add(database);
+    localDatabase = database;
 
     if (created)
     {

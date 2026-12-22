@@ -301,6 +301,132 @@ public sealed class TillKeeper
         return shiftId;
     }
 
+    /// <summary>
+    /// Closes every till at this branch that is past its deadline, uncounted.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THE CLOUD'S <c>closeOverdue</c>, RUN BY THE NODE ITSELF. The cloud has a
+    /// scheduler for this, and it never sees a branch's till until the till is
+    /// pushed — so without this a till left open overnight at a branch stayed
+    /// open until somebody noticed, and the next day's money landed on it.
+    /// </para>
+    /// <para>
+    /// The till is closed AT ITS DEADLINE, not at the moment this noticed: the
+    /// drawer was due then, and a close stamped later would make the till look
+    /// as though it had been open for those minutes on purpose. The cash is
+    /// not counted, so counted and difference stay empty and the expected cash
+    /// is recorded; the administrators are told, because a drawer nobody
+    /// counted is exactly what they need to go and count.
+    /// </para>
+    /// <para>
+    /// ONE TILL FAILING DOES NOT STOP THE REST. Each is its own transaction.
+    /// </para>
+    /// </remarks>
+    public async Task<OverdueResult> CloseOverdueAsync(CancellationToken cancellationToken = default)
+    {
+        var open = await _db.QueryAsync(
+                "SELECT * FROM hms_shifts WHERE closed_at IS NULL AND is_voided = 0 AND branch_id = :branch",
+                new Dictionary<string, object?>(StringComparer.Ordinal) { ["branch"] = _branchId },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        if (open.Count == 0)
+        {
+            return new OverdueResult(0, 0, 0);
+        }
+
+        var window = await WindowAsync(cancellationToken).ConfigureAwait(false);
+        var now = LocalNow();
+        int closed = 0, skipped = 0, failed = 0;
+
+        foreach (var shift in open)
+        {
+            try
+            {
+                var deadline = window.MustCloseBy(
+                    Convert.ToString(shift["business_date"], CultureInfo.InvariantCulture),
+                    Convert.ToString(shift["shift_type"], CultureInfo.InvariantCulture),
+                    Convert.ToString(shift["extended_until"], CultureInfo.InvariantCulture));
+
+                if (now < deadline)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                await CloseUncountedAsync(shift, deadline, cancellationToken).ConfigureAwait(false);
+                closed++;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                failed++;
+            }
+        }
+
+        return new OverdueResult(closed, skipped, failed);
+    }
+
+    private async Task CloseUncountedAsync(IDataRow shift, DateTime deadline, CancellationToken cancellationToken)
+    {
+        var shiftId = Convert.ToString(shift["id"], CultureInfo.InvariantCulture)!;
+        var received = await CashReceivedAsync(shiftId, cancellationToken).ConfigureAwait(false);
+        var paidOut = await CashPaidOutAsync(shiftId, cancellationToken).ConfigureAwait(false);
+        var expected = Math.Max(0, Whole(shift["opening_float"]) + received - paidOut);
+
+        // The deadline is on the hospital's clock; the node stores UTC.
+        var closedAt = LocalStore.Stamp(new DateTimeOffset(
+            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(deadline, DateTimeKind.Unspecified), _time.LocalTimeZone),
+            TimeSpan.Zero));
+
+        await _work.WriteAsync(
+                null,
+                async stamp =>
+                {
+                    var row = stamp.UpdateColumns();
+                    row["closed_at"] = closedAt;
+                    row["counted_cash"] = null;
+                    row["expected_cash"] = expected;
+                    row["difference"] = null;
+                    row["close_note"] = "Closed automatically at the end of the shift. The drawer was not counted.";
+
+                    await UpdateAsync("hms_shifts", shiftId, row, cancellationToken).ConfigureAwait(false);
+
+                    var notice = stamp.InsertColumns();
+                    notice["id"] = UnitOfWork.NewId();
+                    notice["audience_role"] = Role.Admin;
+                    notice["kind"] = "shift.auto_closed";
+                    notice["title"] = "A till was closed without being counted";
+                    notice["body"] = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "The {0} shift of {1} was still open past {2:HH:mm}. {3:N0} was expected in the drawer.",
+                        Convert.ToString(shift["shift_type"], CultureInfo.InvariantCulture),
+                        Convert.ToString(shift["business_date"], CultureInfo.InvariantCulture),
+                        deadline,
+                        expected);
+                    notice["entity"] = "shift";
+                    notice["entity_id"] = shiftId;
+
+                    await InsertAsync("hms_notifications", notice, cancellationToken).ConfigureAwait(false);
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+
+        await _audit.RecordAsync(
+                "shift.auto_closed", "shift", shiftId, null, "node",
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["expected_cash"] = expected,
+                    ["deadline"] = deadline.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                },
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     // ── Reading ──────────────────────────────────────────────────────────────
 
     private Task<IDataRow?> ShiftAsync(string shiftId, CancellationToken cancellationToken) =>
@@ -500,3 +626,6 @@ public sealed record ShiftWindow(int DayStartsAt, int NightStartsAt)
             : end;
     }
 }
+
+/// <summary>What one sweep for overdue tills did.</summary>
+public sealed record OverdueResult(int Closed, int Skipped, int Failed);

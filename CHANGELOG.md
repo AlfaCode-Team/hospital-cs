@@ -18,6 +18,15 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **A till left open past its shift closes itself.** Once a minute the node
+  looks for tills still open after their deadline (the end of the day or night
+  shift, or the time an administrator extended it to) and closes them, as the
+  cloud does for its own: closed at the deadline rather than when it was
+  noticed, with the expected cash worked out and the drawer marked as not
+  counted, and the administrators told. It runs whether or not the branch can
+  reach the cloud, since an offline branch is the one nobody upstairs is
+  watching.
+
 - **The till works on the branch node: My till and Today's sales.** A cashier
   opens their till on the node ("Open my till", with the opening float),
   takes money, and closes it by counting the drawer; My till shows the
@@ -201,6 +210,10 @@ running the release workflow with a version typed into it.
   targets are kept.
 
 ### Fixed
+
+- **The test suite no longer fills the disk.** Each test's temporary database
+  folder was left behind on Windows, about 2.5 MB a test, because the closed
+  connection still held the file open in the connection pool.
 
 - **Every record page crashed** with "Cannot read properties of undefined
   (reading 'toLowerCase')". Two functions in the console were both called
