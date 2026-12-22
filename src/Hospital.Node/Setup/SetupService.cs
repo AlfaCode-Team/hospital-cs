@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Hospital.Data;
+using Hospital.Sync.Infrastructure;
 
 namespace Hospital.Node.Setup;
 
@@ -223,6 +224,16 @@ public sealed class SetupService
                 };
             }
 
+            // THE PLATFORM'S OWN ADDRESS FIRST. It answers a key with whatever
+            // status its missing tables produce, so a 401 there would send the
+            // person to re-copy a key that was never the problem.
+            var platform = await CloudAddress.ExplainAsync(http, root, cancellationToken).ConfigureAwait(false);
+
+            if (platform is not null)
+            {
+                return new CloudProbe { Reached = true, Message = platform };
+            }
+
             if ((int)response.StatusCode is 401 or 403)
             {
                 return new CloudProbe
@@ -314,6 +325,13 @@ public sealed class SetupService
 
             if (!signIn.IsSuccessStatusCode)
             {
+                var platform = await CloudAddress.ExplainAsync(http, root, cancellationToken).ConfigureAwait(false);
+
+                if (platform is not null)
+                {
+                    return new BranchList { Reached = true, Message = platform };
+                }
+
                 return new BranchList
                 {
                     Reached = true,

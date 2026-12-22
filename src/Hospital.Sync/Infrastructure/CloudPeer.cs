@@ -269,10 +269,15 @@ public sealed class CloudPeer : IDisposable
                 // actually fix, and the cloud's own message for it — "that key is
                 // not recognised" — deliberately does not say which check failed,
                 // so without this the admin screen would show a bare 401.
-                var detail = (int)response.StatusCode == 401
-                    ? "The cloud rejected this branch's sync key. Issue a new one from "
-                        + "Administration → Branches and set HMS_SYNC_KEY."
-                    : $"The cloud answered {(int)response.StatusCode}.";
+                //
+                // THE PLATFORM'S ADDRESS IS ASKED ABOUT FIRST, because it fails
+                // every status there is - a key it cannot look up, a table it does
+                // not have - and none of those numbers says "wrong address".
+                var detail = await CloudAddress.ExplainAsync(_http, _baseUri, cancellationToken).ConfigureAwait(false)
+                    ?? ((int)response.StatusCode == 401
+                        ? "The cloud rejected this branch's sync key. Issue a new one from "
+                            + "Administration → Branches and set HMS_SYNC_KEY."
+                        : $"The cloud answered {(int)response.StatusCode}.");
 
                 throw new GatewayException(
                     detail,

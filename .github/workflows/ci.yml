@@ -164,6 +164,22 @@ jobs:
             $problems += "nothing publishes NewDialog BranchSettingsDlg from InstallDirDlg - the page is unreachable"
           }
 
+          # 2b. ...UNDER A CONDITION THAT CAN BE TRUE. Check 2 passed for every
+          #     release up to v0.3.0 while the page never showed: the event was
+          #     there, conditioned on WIXUI_INSTALLDIR_VALID, which WiX 6 never
+          #     sets. Every install then failed with error 1722.
+          $toBranch = Invoke-MsiQuery ("SELECT Condition FROM ControlEvent " +
+                    "WHERE Dialog_='InstallDirDlg' AND Argument='BranchSettingsDlg'")
+          if ("$toBranch" -match 'WIXUI_INSTALLDIR_VALID') {
+            $problems += "the branch page is conditioned on WIXUI_INSTALLDIR_VALID again - WiX 6 never sets it, so the page never shows"
+          }
+
+          # 2c. Next on the branch page checks the id before it leaves.
+          if (-not (Invoke-MsiQuery ("SELECT Dialog_ FROM ControlEvent " +
+                    "WHERE Dialog_='BranchSettingsDlg' AND Argument='CheckBranchId'"))) {
+            $problems += "Next on BranchSettingsDlg no longer runs CheckBranchId - any text would be accepted as a branch id"
+          }
+
           # 3. The box an operator cannot proceed without.
           if (-not (Invoke-MsiQuery ("SELECT Control FROM Control " +
                     "WHERE Dialog_='BranchSettingsDlg' AND Property='HMS_BRANCH_ID'"))) {
@@ -194,6 +210,12 @@ jobs:
           # 6. And the credential is still not in the registry memo.
           if (Invoke-MsiQuery "SELECT Registry FROM Registry WHERE Value='[HMS_SYNC_KEY]'") {
             $problems += "the sync key is being written to the registry - it belongs only in .env, locked to SYSTEM"
+          }
+
+          # 7. Both icons open the console PROGRAM, not a browser tab.
+          $targets = @(Invoke-MsiQuery "SELECT Target FROM Shortcut") | Where-Object { "$_" -match 'HospitalConsole\.exe' }
+          if ($targets.Count -ne 2) {
+            $problems += "expected the Start-menu and desktop shortcuts to open HospitalConsole.exe, found $($targets.Count)"
           }
 
           if ($problems) {

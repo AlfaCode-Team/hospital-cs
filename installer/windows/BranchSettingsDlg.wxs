@@ -88,13 +88,14 @@
           already filled in", which stopped being true when the MSI property
           default was removed: a default here was indistinguishable from an
           operator's answer and so pointed a STAGING branch at the real cloud
-          on every upgrade. configure.ps1 owns the default now — leave the box
-          alone and it writes the production address; it only ever sees what is
-          typed here.
+          on every upgrade. And there is no production default any more: every
+          hospital has its own address (redsea.hkm-hsm.com), and hkm-hsm.com
+          itself is the platform, where every sign-in fails. Left empty, the
+          node is installed unpaired and its own setup screen asks later.
         -->
         <Control Id="PeerLabel" Type="Text" X="20" Y="125" Width="320" Height="10"
                  Transparent="yes"
-                 Text="Cloud &amp;address — leave empty for the production cloud" />
+                 Text="Cloud &amp;address — your hospital's own, e.g. https://redsea.hkm-hsm.com" />
         <Control Id="PeerEdit" Type="Edit" X="20" Y="136" Width="320" Height="18"
                  Property="HMS_SYNC_PEER_URL" Indirect="no" />
 

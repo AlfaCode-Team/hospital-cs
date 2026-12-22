@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Exceptions;
 using AlfacodeTeam.ServicePlatform.Pipelines.Actions;
+using Hospital.Sync.Infrastructure;
 
 namespace Hospital.Access.Infrastructure;
 
@@ -181,6 +182,23 @@ public sealed class CloudIdentity : IDisposable
                             ?? "That username and password do not match.",
                         layer: "security.hospital.login",
                         authenticated: false);
+                }
+
+                // UNLESS THE ADDRESS IS THE PLATFORM'S. That fails every sign-in
+                // with a 500 from a perfectly healthy cloud, and "check this
+                // machine's connection" sends somebody to the network cable for a
+                // fault that is one line in the settings file.
+                var explanation = await CloudAddress
+                    .ExplainAsync(_http, _baseUri, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (explanation is not null)
+                {
+                    throw new ServiceException(
+                        "access.login.not_a_hospital",
+                        "Signing in cannot work with this node's cloud address. " + explanation,
+                        layer: "gateway.hospital.identity",
+                        status: ActionStatus.Unavailable);
                 }
 
                 // Anything else is the cloud being unwell, which is the offline

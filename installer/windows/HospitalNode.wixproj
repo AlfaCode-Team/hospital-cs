@@ -69,7 +69,17 @@
               about file versioning for patching - which this installer does not
               do; it ships whole versions and upgrades by MajorUpgrade.
     -->
-    <SuppressIces>ICE61;ICE38;ICE60</SuppressIces>
+    <!--
+      ICE43 and ICE57 are ICE38 again, from the side of a real <Shortcut>: "a
+      component with non-advertised shortcuts should have an HKCU key path" and
+      "per-user and per-machine data with a per-machine key path". Both read
+      ProgramMenuFolder and DesktopFolder as per-user folders, which they are not
+      under Scope="perMachine" - Windows Installer puts these shortcuts in the
+      ALL-USERS Start menu and on the PUBLIC desktop. Same reasoning, same
+      answer: an HKCU key path would tie repair and removal to whichever account
+      ran the install.
+    -->
+    <SuppressIces>ICE61;ICE38;ICE60;ICE43;ICE57</SuppressIces>
   </PropertyGroup>
 
   <ItemGroup>
@@ -83,6 +93,12 @@
   -->
   <ItemGroup>
     <ProjectReference Include="CustomActions\NodeCustomActions.csproj" />
+    <!--
+      The console window the desktop and Start-menu icons open. Built here, not
+      in the release workflow's publish, so a local `dotnet build` of this
+      project produces the same MSI CI does. Defines $(Hospital.Desktop.TargetDir).
+    -->
+    <ProjectReference Include="..\..\src\Hospital.Desktop\Hospital.Desktop.csproj" />
   </ItemGroup>
 
 </Project>

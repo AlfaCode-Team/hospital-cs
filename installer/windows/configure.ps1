@@ -15,7 +15,7 @@
 
         powershell -ExecutionPolicy Bypass -File configure.ps1 `
             -InstallFolder "C:\Program Files\HKM Hospital Node" `
-            -PeerUrl "https://hkm-hsm.com" -SyncKey "..."
+            -PeerUrl "https://redsea.hkm-hsm.com" -SyncKey "..."
         net stop hkm-hospital-kla && net start hkm-hospital-kla
 
     ANYTHING LEFT EMPTY KEEPS WHAT THE EXISTING FILE SAYS. That is not a
@@ -121,10 +121,16 @@ if ([string]::IsNullOrWhiteSpace($dataRootValue)) {
 # working branch on every upgrade. 8787 and loopback stay there too, because
 # the Start-menu shortcut needs a port at install time - those two are declared
 # in both places on purpose, and the pair must be changed together.
+#
+# THE CLOUD ADDRESS HAS NO DEFAULT AT ALL. It used to fall back to
+# https://hkm-hsm.com, which is the PLATFORM's address, not a hospital's: the
+# cloud serves each hospital on its own host (redsea.hkm-hsm.com), and every
+# sign-in against the platform fails with a 500. Empty means unpaired, which
+# the node reports in so many words, and its setup screen can pair it later.
 $settings = [ordered]@{
     'HMS_BRANCH_ID'      = Resolve-Setting 'HMS_BRANCH_ID'      $BranchId
     'HMS_BRANCH_CODE'    = Resolve-Setting 'HMS_BRANCH_CODE'    $BranchCode 'LOCAL'
-    'HMS_SYNC_PEER_URL'  = Resolve-Setting 'HMS_SYNC_PEER_URL'  $PeerUrl    'https://hkm-hsm.com'
+    'HMS_SYNC_PEER_URL'  = Resolve-Setting 'HMS_SYNC_PEER_URL'  $PeerUrl
     'HMS_SYNC_KEY'       = Resolve-Setting 'HMS_SYNC_KEY'       $SyncKey
     'HMS_HTTP_PORT'      = Resolve-Setting 'HMS_HTTP_PORT'      $HttpPort   '8787'
     'HMS_HTTP_BIND'      = Resolve-Setting 'HMS_HTTP_BIND'      $HttpBind   'loopback'

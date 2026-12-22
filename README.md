@@ -120,11 +120,26 @@ about — are all fixable in a minute by somebody who still has an installed nod
 to fix. So a node that will not start is an installed node that is stopped, and
 `Hospital.Node.exe status` says why.
 
+**The cloud address is the hospital's own**, such as `https://redsea.hkm-hsm.com`
+— the address that hospital's staff open in a browser. It is not
+`https://hkm-hsm.com`: that is the platform that lists the hospitals, it has no
+users behind it, and every sign-in there fails. The node checks `/ping` when the
+cloud refuses it and says so in those words.
+
+**The desktop and Start-menu icons open *Hospital console*** (`HospitalConsole.exe`,
+from `src/Hospital.Desktop`): a Windows program with its own window around the
+console the service serves, instead of a browser tab. It reads the port from the
+installer's registry memo, waits on a "starting" page while the service comes
+up, and opens one window per signed-in Windows user. It needs the WebView2
+runtime, which Windows 10 and 11 already have; without it, it opens the console
+in the browser. `HospitalConsole.exe --url http://127.0.0.1:8788/` points it at
+another node.
+
 For a roll-out across branches it takes every setting on the command line:
 
 ```bat
 msiexec /i HospitalNode.msi /qn HMS_BRANCH_ID=... HMS_BRANCH_CODE=KLA ^
-        HMS_SYNC_PEER_URL=https://hkm-hsm.com HMS_SYNC_KEY=...
+        HMS_SYNC_PEER_URL=https://redsea.hkm-hsm.com HMS_SYNC_KEY=...
 ```
 
 Details, and the decisions behind them, are in
@@ -265,7 +280,7 @@ produce.
 | `HMS_TLS_PFX` / `_PASSWORD` | — | A PKCS#12 certificate to serve. |
 | `HMS_TLS_CERT_FILE` / `_KEY_FILE` | — | A PEM pair, the form an internal CA or certbot hands out. |
 | `HMS_HTTP_ALLOW_PLAINTEXT_LAN` | `false` | Serve the network unencrypted. Named in the banner and logged as a warning on every start. |
-| `HMS_SYNC_PEER_URL` | `https://hkm-hsm.com` in the shipped `.env.example`, empty in code | The cloud's base URL; production is `https://hkm-hsm.com`, the same for every branch. Empty means this node never dials out — **and that nobody can sign in on it**, since a credential is only ever verified there. |
+| `HMS_SYNC_PEER_URL` | empty | **This hospital's** address in the cloud, such as `https://redsea.hkm-hsm.com` — every hospital has its own host. Not `https://hkm-hsm.com`: that is the platform, it has no users behind it, and every sign-in there fails with a 500 (the node now says so in those words). Empty means this node never dials out — **and that nobody can sign in on it**, since a credential is only ever verified there. |
 | `HMS_SYNC_KEY` | — | This branch's own sync key, issued by the cloud (SYNC-10). |
 | `HMS_SYNC_BATCH` | `500` | Rows per exchange, approximately — a revision is indivisible. |
 | `HMS_SYNC_INTERVAL_SECONDS` | `300` | `0` turns the timer off. |

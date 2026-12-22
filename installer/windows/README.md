@@ -63,7 +63,7 @@ service **before** the files move, so there is no "in use — reboot to finish".
 msiexec /i HospitalNode.msi /qn ^
   HMS_BRANCH_ID=9f3c7b21-... ^
   HMS_BRANCH_CODE=KLA ^
-  HMS_SYNC_PEER_URL=https://hkm-hsm.com ^
+  HMS_SYNC_PEER_URL=https://redsea.hkm-hsm.com ^
   HMS_SYNC_KEY=...
 ```
 

@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    THE CONSOLE AS A WINDOWS APPLICATION: a window of its own, with the hospital
+    icon in the taskbar and no address bar, around the same console the node
+    serves. The node itself stays a service - it has to run with nobody signed in
+    to keep syncing and to serve the other desks - and this is only what the
+    desktop icon opens instead of a browser tab.
+
+    .NET FRAMEWORK 4.8, NOT .NET 10, and that is the whole size budget. 4.8 ships
+    inside Windows 10 1903 and later and Windows 11, so this is a few hundred
+    kilobytes; a .NET 10 window would carry a second 70 MB runtime beside the one
+    already folded into Hospital.Node.exe. The root Directory.Build.props targets
+    net10.0 with Nullable and ImplicitUsings for everything else; this overrides
+    all three.
+
+    WebView2 IS THE EDGE ENGINE WINDOWS ALREADY HAS (the Evergreen runtime, on
+    every Windows 10 and 11 that takes updates). When it is missing the app says
+    so and opens the console in the default browser instead, so a clinic is never
+    left with nothing.
+
+    x64 BECAUSE THE MSI IS x64, and because WebView2Loader.dll is native: with a
+    fixed PlatformTarget the package copies the one loader into the output root,
+    where an AnyCPU build would leave it in runtimes\win-*\native and fail to
+    load it.
+
+    NOT IN Hospital.slnx. CI builds the solution on Linux and macOS, and this is
+    a Windows program; HospitalNode.wixproj builds it through a ProjectReference.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <AssemblyName>HospitalConsole</AssemblyName>
+    <RootNamespace>Hospital.Desktop</RootNamespace>
+    <ApplicationIcon>..\Hospital.Node\Resources\hospital-node.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

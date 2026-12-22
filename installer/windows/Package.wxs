@@ -78,7 +78,7 @@
 
         msiexec /i HospitalNode.msi /qn ^
           HMS_BRANCH_ID=9f3c... HMS_BRANCH_CODE=KLA ^
-          HMS_SYNC_PEER_URL=https://hkm-hsm.com ^
+          HMS_SYNC_PEER_URL=https://redsea.hkm-hsm.com ^
           HMS_SYNC_KEY=...
 
       Secure="yes" is required or msiexec DISCARDS them when it hands the
@@ -311,17 +311,50 @@
     </Component>
 
     <!--
-      A LINK TO THE CONSOLE, because the node has no window. Without this the
-      only clue that anything was installed is a service in services.msc, and
-      the receptionist has been told "it is in the Start menu".
+      THE CONSOLE AS A PROGRAM: HospitalConsole.exe, from src/Hospital.Desktop. A
+      window of its own around the console the service serves, so the desk opens
+      an application and not a browser tab. .NET Framework 4.8 and the WebView2
+      runtime, both already part of Windows 10 and 11, so this is about 1.5 MB.
+
+      NAMED FILE BY FILE, unlike the publish output above, because this list is
+      short and fixed: the program, its config, and the three WebView2 files it
+      loads. Microsoft.Web.WebView2.Wpf.dll comes with the package and is left
+      out - this window is WinForms.
     -->
-    <Component Id="ConsoleShortcut" Directory="ShortcutFolder" Guid="706B16EF-DC77-45DD-A13E-4F05CBB62BBA">
-      <util:InternetShortcut
-          Id="ConsoleLink"
-          Name="Hospital console"
-          Target="http://127.0.0.1:[HMS_HTTP_PORT]/"
-          IconFile="[INSTALLFOLDER]Hospital.Node.exe"
-          IconIndex="0" />
+    <ComponentGroup Id="ConsoleApp" Directory="INSTALLFOLDER">
+      <Component Id="ConsoleAppExe">
+        <File Id="HospitalConsoleExe" Source="$(Hospital.Desktop.TargetDir)HospitalConsole.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="ConsoleAppConfig">
+        <File Id="HospitalConsoleConfig" Source="$(Hospital.Desktop.TargetDir)HospitalConsole.exe.config" KeyPath="yes" />
+      </Component>
+      <Component Id="ConsoleAppWebView2Core">
+        <File Id="WebView2Core" Source="$(Hospital.Desktop.TargetDir)Microsoft.Web.WebView2.Core.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="ConsoleAppWebView2WinForms">
+        <File Id="WebView2WinForms" Source="$(Hospital.Desktop.TargetDir)Microsoft.Web.WebView2.WinForms.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="ConsoleAppWebView2Loader">
+        <File Id="WebView2Loader" Source="$(Hospital.Desktop.TargetDir)WebView2Loader.dll" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!--
+      THE START-MENU ENTRY OPENS THE PROGRAM. Until v0.4.0 this was an internet
+      shortcut to http://127.0.0.1:<port>/, which opened a browser tab; the
+      program reads the same port from the RememberedSettings key below.
+
+      A NEW COMPONENT, NOT THE OLD ONE CHANGED. ConsoleShortcut held a different
+      kind of resource under its GUID, and a component's GUID promises Windows
+      Installer that its contents never change. The major upgrade removes the
+      old one; this one is installed in its place.
+    -->
+    <Component Id="StartMenuConsoleApp" Directory="ShortcutFolder" Guid="9D4EC64D-C6EC-4B19-93F5-3C46DC759910">
+      <Shortcut Id="StartMenuConsoleAppShortcut"
+                Name="Hospital console"
+                Description="Open the HKM Hospital console"
+                Target="[INSTALLFOLDER]HospitalConsole.exe"
+                WorkingDirectory="INSTALLFOLDER" />
       <RemoveFolder Id="RemoveShortcutFolder" Directory="ShortcutFolder" On="uninstall" />
       <RegistryValue Root="HKLM" Key="Software\AlfaCode Team\HKM Hospital Node"
                      Name="installed" Type="integer" Value="1" KeyPath="yes" />
@@ -357,20 +390,18 @@
     </Component>
 
     <!--
-      THE SAME LINK ON THE DESKTOP. Reception staff look for an icon to
-      double-click, not a Start-menu folder. Same target and icon as the
-      Start-menu entry, so the two cannot disagree about the port. Its own
-      component so its key path is its own; the HKLM key path is correct for a
-      per-machine install for the reason given on ICE38 in HospitalNode.wixproj.
+      THE SAME PROGRAM ON THE DESKTOP. Reception staff look for an icon to
+      double-click, not a Start-menu folder. Its own component so its key path
+      is its own; the HKLM key path is correct for a per-machine install for the
+      reason given on ICE38 in HospitalNode.wixproj. A new GUID for the reason
+      given on StartMenuConsoleApp.
     -->
-    <Component Id="DesktopConsoleShortcut" Directory="DesktopFolder"
-               Guid="3E9A6C1F-5B27-4D84-A0C3-8F1D2B7E4A96">
-      <util:InternetShortcut
-          Id="DesktopConsoleLink"
-          Name="Hospital console"
-          Target="http://127.0.0.1:[HMS_HTTP_PORT]/"
-          IconFile="[INSTALLFOLDER]Hospital.Node.exe"
-          IconIndex="0" />
+    <Component Id="DesktopConsoleApp" Directory="DesktopFolder" Guid="9DFDDB46-5B46-49BF-9291-B742F7F25D96">
+      <Shortcut Id="DesktopConsoleAppShortcut"
+                Name="Hospital console"
+                Description="Open the HKM Hospital console"
+                Target="[INSTALLFOLDER]HospitalConsole.exe"
+                WorkingDirectory="INSTALLFOLDER" />
       <RegistryValue Root="HKLM" Key="Software\AlfaCode Team\HKM Hospital Node"
                      Name="desktopShortcut" Type="integer" Value="1" KeyPath="yes" />
     </Component>
@@ -378,8 +409,9 @@
     <Feature Id="Main" Title="HKM Hospital branch node" Level="1">
       <ComponentGroupRef Id="PublishedFiles" />
       <ComponentRef Id="ConfigureScript" />
-      <ComponentRef Id="ConsoleShortcut" />
-      <ComponentRef Id="DesktopConsoleShortcut" />
+      <ComponentGroupRef Id="ConsoleApp" />
+      <ComponentRef Id="StartMenuConsoleApp" />
+      <ComponentRef Id="DesktopConsoleApp" />
       <ComponentRef Id="RememberedSettings" />
     </Feature>
 

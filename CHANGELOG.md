@@ -18,6 +18,16 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **The console is a Windows program now, not a browser tab.** The desktop and
+  Start-menu icons open *Hospital console* (`HospitalConsole.exe`): its own
+  window with the hospital icon in the taskbar and no address bar, around the
+  same console the service serves, so nothing about the screens changes and
+  printing works as before. It waits with a "starting" page while the service
+  comes up after a reboot, sends links to other sites to the normal browser,
+  and opens only one window per person - a second double-click brings the open
+  one forward. It is .NET Framework 4.8 and the WebView2 runtime, both part of
+  Windows 10 and 11, so it adds about 1.5 MB; where WebView2 is missing it says
+  so and opens the console in the browser instead.
 - **A Hospital console icon on the desktop.** The installer now puts the same
   link the Start menu has on the shared desktop, so reception staff have
   something to double-click. Uninstalling removes it.
@@ -127,6 +137,17 @@ running the release workflow with a version typed into it.
 
 ### Fixed
 
+- **Every sign-in failed with "the cloud answered 500" on a node using the
+  default cloud address.** The default was `https://hkm-hsm.com`, and that is
+  the *platform's* address - the cloud serves each hospital on its own host,
+  such as `https://redsea.hkm-hsm.com`, and the platform host has no hospital's
+  users behind it, so it answers every sign-in with "Failed to read a user for
+  sign-in". There is no default any more: the installer, `configure.ps1`,
+  `.env.example`, the setup screen and the README all ask for the hospital's
+  own address. And when a sign-in, a sync or the setup screen's test fails, the
+  node now asks the cloud's `/ping` which hospital the address belongs to; when
+  the answer is none, it says the address is the platform's and gives the shape
+  of the right one, instead of "check this machine's connection".
 - **The Windows installer failed on every machine with error 1722** ("There is a
   problem with this Windows Installer package") and rolled itself back. Four
   separate faults, each enough on its own:
