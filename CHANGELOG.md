@@ -211,6 +211,11 @@ running the release workflow with a version typed into it.
 
 ### Fixed
 
+- **The installer stopped at the branch page on PCs with .NET 3.5.** Pressing
+  Next ran the branch id check, which Windows loaded into the oldest .NET on
+  the machine; with .NET 3.5 enabled that failed, and setup "ended
+  prematurely". The check now names .NET 4, which every supported Windows has.
+  Installs that pass every setting on the command line were never affected.
 - **The test suite no longer fills the disk.** Each test's temporary database
   folder was left behind on Windows, about 2.5 MB a test, because the closed
   connection still held the file open in the connection pool.

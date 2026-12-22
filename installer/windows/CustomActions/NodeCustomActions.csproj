@@ -23,6 +23,11 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
 
+  <!-- Packed into the .CA.dll beside the assembly: it pins .NET 4. See the file. -->
+  <ItemGroup>
+    <Content Include="CustomAction.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="WixToolset.Dtf.CustomAction" Version="6.0.2" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
