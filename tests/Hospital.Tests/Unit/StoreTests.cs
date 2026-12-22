@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using AlfacodeTeam.ServicePlatform.Exceptions;
 using Hospital.Data;
+using Hospital.Data.Printing;
 
 namespace Hospital.Tests.Unit;
 
@@ -259,6 +260,45 @@ public static class StoreTests
             Assert.True(
                 await HasColumnAsync(fixture, "hms_shifts", "extended_until"),
                 "A column whose comment contains a comma was dropped by the upgrade pass.");
+        });
+
+        tests.Add("store", "a printer set up by an older release gains its make and keeps its behaviour", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            // A NODE THAT HAS BEEN IN A CLINIC SINCE BEFORE THE MAKE WAS ASKED
+            // FOR. Its till printer is a row with no `model`, and the column
+            // pass is the only thing that will ever give it one — this table is
+            // local, so no sync and no migration reaches it.
+            await fixture.Database.ExecuteAsync(
+                "ALTER TABLE \"node_printers\" DROP COLUMN \"model\"");
+
+            await fixture.Database.ExecuteAsync(
+                "INSERT INTO \"node_printers\" "
+                + "(id, name, role, transport, address, paper, is_default, is_enabled, cut_paper, "
+                + "open_drawer, created_at, updated_at) VALUES "
+                + "('pr-old', 'Front desk thermal', 'receipt', 'tcp', '10.0.0.31:9100', 'roll80', "
+                + "1, 1, 1, 0, '2026-12-01 08:00:00', '2026-12-01 08:00:00')");
+
+            await LocalStore.EnsureSchemaAsync(fixture.Database);
+
+            Assert.True(
+                await HasColumnAsync(fixture, "node_printers", "model"),
+                "An installed node never gained the column, so its printer has no make at all.");
+
+            var registry = new PrinterRegistry(fixture.Database, fixture.Clock);
+            var printer = await registry.FindAsync("pr-old");
+
+            Assert.True(printer is not null, "The printer that was already there has gone.");
+
+            // AND IT PRINTS EXACTLY AS IT DID. The default is an 80mm roll cut
+            // with GS V 66 0, which is what the document builder used to send
+            // unconditionally; a different default would arrive in a clinic as a
+            // roll of wasted paper on the first morning after an update.
+            Assert.Equal(PrinterModel.Fallback, printer!.Model);
+            Assert.Equal(CutCommand.FeedAndCut, printer.CutStyle);
+            Assert.Equal(48, printer.Columns);
+            Assert.True(printer.CutPaper, "The printer stopped cutting the paper.");
         });
 
         tests.Add("store", "the column pass leaves existing data and extra columns alone", async () =>

@@ -75,6 +75,17 @@ CREATE TABLE "node_printers" (
     -- which is not inferable from the transport: an 80mm thermal printer and an
     -- A4 laser are both reachable over tcp:9100.
     "paper" TEXT NOT NULL DEFAULT 'roll80',
+    -- The make: 'xprinter-80' | 'xprinter-58' | 'escpos-80' | 'escpos-58' |
+    -- 'escpos-80-plain-cut' | 'page'. It supplies the defaults for the paper,
+    -- the cut and the drawer when a printer is first set up, and at print time
+    -- it decides ONE thing — which cut command the printer answers to, because
+    -- that is the command "ESC/POS compatible" printers disagree about.
+    --
+    -- DEFAULTED, SO EVERY PRINTER SET UP BEFORE THIS COLUMN EXISTED KEEPS ITS
+    -- BEHAVIOUR. 'escpos-80' is an 80mm roll cut with GS V 66 0, which is what
+    -- the document builder used to send unconditionally. A node that takes this
+    -- build must not start cutting differently on the hardware it already has.
+    "model" TEXT NOT NULL DEFAULT 'escpos-80',
     "is_default" INTEGER NOT NULL DEFAULT 0,
     "is_enabled" INTEGER NOT NULL DEFAULT 1,
     "cut_paper" INTEGER NOT NULL DEFAULT 1,

@@ -222,6 +222,24 @@ public sealed record PrinterDto
 
     public string Paper { get; init; } = "";
 
+    /// <summary>The make — a <c>PrinterModel</c> id.</summary>
+    public string Model { get; init; } = "";
+
+    /// <summary>What the model is called on the printer's own case.</summary>
+    /// <remarks>
+    /// SENT ALONGSIDE THE ID so a printer's row reads "Xprinter 80mm" rather
+    /// than "xprinter-80". The console must not carry its own copy of the
+    /// labels: the catalogue is what this build understands, and a browser
+    /// holding a stale copy of it would name a model the node does not have.
+    /// </remarks>
+    public string ModelLabel { get; init; } = "";
+
+    /// <summary>Whether this model has a cutter at all.</summary>
+    public bool HasCutter { get; init; }
+
+    /// <summary>Whether this model has a cash drawer socket at all.</summary>
+    public bool HasDrawer { get; init; }
+
     public int Width { get; init; }
 
     public bool IsDefault { get; init; }
@@ -253,6 +271,9 @@ public sealed record SavePrinterRequest
     public string Address { get; init; } = "";
 
     public string Paper { get; init; } = "";
+
+    /// <summary>The make — a <c>PrinterModel</c> id. Empty means the fallback.</summary>
+    public string Model { get; init; } = "";
 
     public bool IsDefault { get; init; }
 

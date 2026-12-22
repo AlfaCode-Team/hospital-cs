@@ -3967,7 +3967,8 @@
     if (!printer.isEnabled) { main.appendChild(el('span', 'lbl warn', ' — switched off')); }
 
     main.appendChild(el('div', 'row-when',
-      printer.transport + ' — ' + printer.address
+      (printer.modelLabel || printer.model || 'printer') + ' — '
+      + printer.transport + ' — ' + printer.address
       + ' — ' + printer.paper + ' (' + printer.width + ' columns)'));
 
     /*
@@ -4028,11 +4029,20 @@
 
       $('printer-title').textContent = printer ? 'Change ' + printer.name : 'Add a printer';
 
+      var models = options.models || [];
+
       var fields = {
         name: boxField(body, 'Name', 'text', editing.name || '',
           'What staff call it — "Front desk thermal".'),
         role: choice(body, 'Used for', options.roles, editing.role || 'receipt',
           'Receipts and slips go to a receipt printer; lab sheets and reports to a report printer.'),
+        /* THE QUESTION SOMEBODY AT A RECEPTION DESK CAN ANSWER. The printer in
+           front of them has a name on the case; 'roll80' does not appear
+           anywhere on it. Choosing the make fills in the paper, the cut and the
+           drawer, and every one of them can still be changed afterwards — the
+           next branch will buy something that is not on this list. */
+        model: choice(body, 'Make', modelOptions(models), editing.model || defaultModel(models),
+          ''),
         transport: choice(body, 'Reached by', options.transports, editing.transport || 'tcp',
           'A networked printer is the one to prefer: no driver on any workstation.'),
         address: boxField(body, 'Address', 'text', editing.address || '', ''),
@@ -4048,6 +4058,61 @@
           printer ? editing.cutPaper : true),
         openDrawer: check(body, 'Open the cash drawer', printer ? editing.openDrawer : false),
       };
+
+      /*
+       * What the chosen make implies.
+       *
+       * ON CHANGE IT FILLS; ON FIRST DRAW IT ONLY EXPLAINS. Opening an existing
+       * printer must not overwrite a paper somebody set on purpose — a branch
+       * that put 58mm rolls in an 80mm printer has a reason — so the paper and
+       * the transport are only written when the make is actually changed.
+       *
+       * A BOX THE PRINTER CANNOT OBEY IS DISABLED RATHER THAN HIDDEN. Hiding it
+       * would leave an operator looking for a cut setting that the screen had
+       * silently removed; disabled with a sentence says the printer has no
+       * cutter, which is the fact they need.
+       */
+      function describeModel(chosen) {
+        var picked = null;
+
+        models.forEach(function (option) {
+          if (option.id === fields.model.input.value) { picked = option; }
+        });
+
+        if (!picked) { return; }
+
+        if (chosen) {
+          fields.paper.input.value = picked.paper;
+
+          /* THE TRANSPORT IS A SUGGESTION AND ONLY FOR A NEW PRINTER. A USB
+             Xprinter is a Windows queue and a network one is an address; which
+             of the two a branch bought is not knowable from the make, so it is
+             offered rather than imposed, and never moved under somebody who is
+             editing a printer that already works. */
+          if (!printer) {
+            fields.transport.input.value = picked.transport;
+            describeAddress();
+          }
+        }
+
+        fields.model.hint.textContent = picked.hint || '';
+
+        fields.cutPaper.input.disabled = !picked.hasCutter;
+        fields.cutPaper.hint.textContent = picked.hasCutter
+          ? ''
+          : 'This make has no cutter. The paper feeds out to be torn off.';
+
+        if (!picked.hasCutter) { fields.cutPaper.input.checked = false; }
+
+        fields.openDrawer.input.disabled = !picked.hasDrawer;
+        fields.openDrawer.hint.textContent = picked.hasDrawer
+          ? 'The drawer is wired to the printer, so it opens as the receipt prints.'
+          : 'This make has no cash drawer socket.';
+
+        if (!picked.hasDrawer) { fields.openDrawer.input.checked = false; }
+      }
+
+      fields.model.input.addEventListener('change', function () { describeModel(true); });
 
       /* THE HINT FOLLOWS THE TRANSPORT, because the same box means three
          different things and a wrong address reports as "offline" for ever. */
@@ -4090,6 +4155,7 @@
 
       fields.transport.input.addEventListener('change', describeAddress);
       describeAddress();
+      describeModel(false);
 
       var actions = clear($('printer-actions'));
 
@@ -4153,25 +4219,59 @@
 
     select.id = 'pf-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
+    /* EITHER BARE WORDS OR {value, text}. The vocabularies — roles,
+       transports, papers — are single words this console can title-case
+       itself; a printer MAKE cannot be, because 'xprinter-80' is an identifier
+       and 'Xprinter 80mm (XP-80, XP-Q200, XP-N160)' is what is written on the
+       box. The server sends both, and the words shown are always the server's.
+       */
     (values || []).forEach(function (option) {
-      var item = el('option', null, label(option));
-      item.value = option;
-      if (option === value) { item.selected = true; }
+      var id = (option && option.value !== undefined) ? option.value : option;
+      var text = (option && option.text !== undefined) ? option.text : label(option);
+      var item = el('option', null, text);
+
+      item.value = id;
+      if (id === value) { item.selected = true; }
       select.appendChild(item);
     });
 
     var caption = el('label', null, name);
     caption.setAttribute('for', select.id);
 
+    var note = el('small', 'hint', hint || '');
+
     wrap.appendChild(caption);
     wrap.appendChild(select);
-    wrap.appendChild(el('small', 'hint', hint || ''));
+    wrap.appendChild(note);
     parent.appendChild(wrap);
 
-    return { input: select };
+    /* THE HINT IS RETURNED, NOT LOOKED UP AFTERWARDS. A caller that rewrites it
+       — the Make field does, from the server's own sentence — would otherwise
+       walk the DOM from the select, and the next person to add an element to
+       this wrapper would silently rewrite the wrong one. */
+    return { input: select, hint: note };
   }
 
-  function check(parent, name, value) {
+  /*
+   * The printer makes, as a dropdown reads them.
+   *
+   * THE LABELS ARE THE SERVER'S. 'xprinter-80' is what is stored and
+   * 'Xprinter 80mm (XP-80, XP-Q200, XP-N160)' is what is written on the case;
+   * this console must not hold its own copy of the second, or a node running a
+   * newer build would show a make under the wrong name.
+   */
+  function modelOptions(models) {
+    return (models || []).map(function (model) {
+      return { value: model.id, text: model.label };
+    });
+  }
+
+  /* The first make on the list, which the server orders by what branches buy. */
+  function defaultModel(models) {
+    return (models && models.length) ? models[0].id : '';
+  }
+
+  function check(parent, name, value, hint) {
     var wrap = el('div', 'field field-check');
 
     /* THE LABEL WRAPS THE BOX, so the words are part of the hit target. A
@@ -4185,9 +4285,16 @@
     caption.appendChild(input);
     caption.appendChild(el('span', null, name));
     wrap.appendChild(caption);
+
+    /* A HINT, SO A BOX THAT CANNOT BE TICKED SAYS WHY. A 58mm desk printer has
+       no cutter and no drawer socket; greying the box out without a reason
+       reads as a fault in the console. */
+    var note = el('small', 'hint', hint || '');
+
+    wrap.appendChild(note);
     parent.appendChild(wrap);
 
-    return { input: input };
+    return { input: input, hint: note };
   }
 
   function discover(fields, button) {
@@ -4233,6 +4340,7 @@
       transport: fields.transport.input.value,
       address: fields.address.input.value,
       paper: fields.paper.input.value,
+      model: fields.model.input.value,
       isDefault: fields.isDefault.input.checked,
       isEnabled: fields.isEnabled.input.checked,
       cutPaper: fields.cutPaper.input.checked,

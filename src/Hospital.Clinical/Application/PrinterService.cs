@@ -117,6 +117,17 @@ public sealed class PrinterService : IPrinterService
             problems["paper"] = "Choose the paper this printer holds.";
         }
 
+        // THE MODEL IS OPTIONAL AND THE EMPTY VALUE IS NOT A MISTAKE. A printer
+        // saved by an older console, or by a script, says nothing about its make
+        // and must still save; it is then the fallback, which behaves as this
+        // node always did. A model that is merely UNKNOWN is a different thing —
+        // a typo or a console from a newer build — and refusing it is what stops
+        // a row that silently cuts with the wrong command.
+        if (request.Model.Length > 0 && !PrinterModel.Known(request.Model))
+        {
+            problems["model"] = "That is not a printer this build knows. Choose one from the list.";
+        }
+
         if (string.IsNullOrWhiteSpace(request.Address))
         {
             problems["address"] = request.Transport switch
@@ -150,6 +161,7 @@ public sealed class PrinterService : IPrinterService
                 Transport = request.Transport,
                 Address = request.Address,
                 Paper = request.Paper,
+                Model = request.Model.Length > 0 ? request.Model : PrinterModel.Fallback,
                 IsDefault = request.IsDefault,
                 IsEnabled = request.IsEnabled,
                 CutPaper = request.CutPaper,
@@ -304,23 +316,41 @@ public sealed class PrinterService : IPrinterService
         };
     }
 
-    private static PrinterDto Describe(PrinterTarget printer) => new()
+    /// <summary>
+    /// A printer's row, as a screen reads it.
+    /// </summary>
+    /// <remarks>
+    /// THE MODEL IS RESOLVED HERE AND NOT PASSED THROUGH. A row stored before
+    /// the column existed, or by a build that knew a model this one does not,
+    /// is described as the model it will actually be printed with — so the
+    /// settings screen cannot show a make that the next receipt will ignore.
+    /// </remarks>
+    private static PrinterDto Describe(PrinterTarget printer)
     {
-        Id = printer.Id,
-        Name = printer.Name,
-        Role = printer.Role,
-        Transport = printer.Transport,
-        Address = printer.Address,
-        Paper = printer.Paper,
-        Width = printer.Columns,
-        IsDefault = printer.IsDefault,
-        IsEnabled = printer.IsEnabled,
-        CutPaper = printer.CutPaper,
-        OpenDrawer = printer.OpenDrawer,
-        LastOkAt = printer.LastOkAt,
-        LastError = printer.LastError,
-        LastErrorAt = printer.LastErrorAt,
-    };
+        var model = PrinterModel.Of(printer.Model);
+
+        return new PrinterDto
+        {
+            Id = printer.Id,
+            Name = printer.Name,
+            Role = printer.Role,
+            Transport = printer.Transport,
+            Address = printer.Address,
+            Paper = printer.Paper,
+            Model = model.Id,
+            ModelLabel = model.Label,
+            HasCutter = model.Cut != CutCommand.None,
+            HasDrawer = model.HasDrawer,
+            Width = printer.Columns,
+            IsDefault = printer.IsDefault,
+            IsEnabled = printer.IsEnabled,
+            CutPaper = printer.CutPaper,
+            OpenDrawer = printer.OpenDrawer,
+            LastOkAt = printer.LastOkAt,
+            LastError = printer.LastError,
+            LastErrorAt = printer.LastErrorAt,
+        };
+    }
 
     private async Task Require(Caller caller, string level, CancellationToken cancellationToken)
     {

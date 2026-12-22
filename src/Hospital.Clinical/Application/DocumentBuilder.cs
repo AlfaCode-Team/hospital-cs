@@ -32,6 +32,16 @@ namespace Hospital.Clinical.Application;
 /// database: everything it needs is handed to it, which is what makes every
 /// document in it testable by calling it.
 /// </para>
+/// <para>
+/// NOTHING HERE CUTS THE PAPER OR OPENS THE DRAWER, and that moved out of this
+/// file deliberately. Both are instructions to one particular printer rather
+/// than things a document says — the same receipt goes to a 58mm printer with no
+/// cutter, onto A5 when the thermal printer has died, into a PDF and onto a
+/// screen. While the cut was rendered in here it was sent on every one of them
+/// and the printer's own "cut the paper" and "open the cash drawer" settings
+/// decided nothing. <see cref="PrintableDocument.PayloadFor"/> appends them now,
+/// because that is the one place that knows which printer this copy is for.
+/// </para>
 /// </remarks>
 public static class DocumentBuilder
 {
@@ -256,7 +266,6 @@ public static class DocumentBuilder
             printer.Align("center").Line(settings.Footer).Align("left");
         }
 
-        printer.Cut();
 
         return Finish(printer, PrintService.Receipt, payment.Id, copy);
     }
@@ -321,7 +330,6 @@ public static class DocumentBuilder
 
         printer.Feed();
         printer.Align("center").Line("This is not a receipt.").Align("left");
-        printer.Cut();
 
         return Finish(printer, PrintService.Invoice, bill.Id, copy);
     }
@@ -389,7 +397,6 @@ public static class DocumentBuilder
         printer.Rule();
         Footer(printer, branchCode, printedAt, printedBy);
         printer.Feed();
-        printer.Cut();
 
         return Finish(printer, PrintService.Prescription, prescription.Id, copy);
     }
@@ -475,7 +482,6 @@ public static class DocumentBuilder
         printer.Line("Cashier signature: ..............................");
         printer.Feed();
         printer.Line("Checked by: .....................................");
-        printer.Cut();
 
         return Finish(printer, PrintService.ShiftSummary, shift.Id, copy);
     }
@@ -551,8 +557,11 @@ public static class DocumentBuilder
         printer.Align("center").Line("PRINTER TEST").Align("left");
         printer.Feed();
 
+        var model = PrinterModel.Of(target.Model);
+
         printer.Pair("Printer", target.Name);
         printer.Pair("For", target.Role);
+        printer.Pair("Make", model.Label);
         printer.Pair("Transport", target.Transport);
         printer.Pair("Address", target.Address);
         printer.Pair("Paper", target.Paper);
@@ -569,6 +578,28 @@ public static class DocumentBuilder
         printer.Line("If it wraps onto two lines, the width is wrong.");
         printer.Line(Ruler(width));
         printer.Rule();
+
+        // WHAT THE PAPER SHOULD DO NEXT, SAID ON THE PAPER. The cut and the
+        // drawer are the two settings nobody can check by looking at a screen:
+        // a printer that is not cutting looks exactly like a printer that was
+        // told not to. Printing the expectation turns the test page into the
+        // answer — if it says the paper will be cut and it was not, the make is
+        // wrong, and the list offers the one that sends the older command.
+        if (PaperKind.IsRoll(target.Paper))
+        {
+            printer.Pair(
+                "After this page",
+                target.CutPaper && model.Cut != CutCommand.None
+                    ? "the paper is cut"
+                    : "the paper feeds out to be torn off");
+
+            if (target.OpenDrawer)
+            {
+                printer.Pair("Cash drawer", model.HasDrawer ? "should open now" : "no socket on this make");
+            }
+
+            printer.Rule();
+        }
 
         printer.Align("center").Line("If you can read this, the printer works.").Align("left");
 

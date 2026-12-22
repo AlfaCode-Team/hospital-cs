@@ -61,6 +61,25 @@ running the release workflow with a version typed into it.
   one forward. It is .NET Framework 4.8 and the WebView2 runtime, both part of
   Windows 10 and 11, so it adds about 1.5 MB; where WebView2 is missing it says
   so and opens the console in the browser instead.
+- **The printer is chosen by its make, and the Xprinter is on the list.** The
+  printer form asked for a transport, a role and a paper kind, which meant
+  knowing that `roll80` is the 80mm roll — three decisions in a vocabulary
+  nobody at a reception desk has. It now asks the question that can be answered
+  from the label on the case: which printer is this? *Xprinter 80mm (XP-80,
+  XP-Q200, XP-N160)* and *Xprinter 58mm (XP-58, XP-58IIH)* are offered first,
+  with generic ESC/POS entries, one for firmware whose cutter only answers the
+  older command, and one for an office printer on A4 behind them. Choosing a
+  make fills in the paper, the cut and the drawer; every field can still be
+  changed afterwards, because the next branch will buy something that is not on
+  the list. The makes are served by the node, so the browser holds no copy of
+  them. Nothing in the bytes is Xprinter-specific — an Xprinter speaks ESC/POS
+  and always did — but a receipt printer nobody can set up prints nothing.
+- **The test page says what the paper is about to do.** It already named the
+  printer, the transport, the address and the width, and carried a ruler exactly
+  as wide as the paper is configured to be. It now also names the make, says
+  whether the paper will be cut or feed out to be torn off, and reports the cash
+  drawer. A printer that is not cutting looks exactly like a printer that was
+  told not to; this is the page that tells them apart.
 - **A Hospital console icon on the desktop.** The installer now puts the same
   link the Start menu has on the shared desktop, so reception staff have
   something to double-click. Uninstalling removes it.
@@ -204,6 +223,18 @@ running the release workflow with a version typed into it.
   node now asks the cloud's `/ping` which hospital the address belongs to; when
   the answer is none, it says the address is the platform's and gives the shape
   of the right one, instead of "check this machine's connection".
+- **The cash drawer never opened, and "cut the paper" decided nothing.** Both
+  settings were stored on the printer, shown on its row and offered in its form,
+  and neither reached a printer: the document builder cut every roll
+  unconditionally and the drawer-kick command was called from nowhere in the
+  codebase at all. A till whose drawer is wired to the printer — which is how
+  they are wired — simply never opened, and that does not look like a broken
+  setting. It looks like a drawer nobody connected. Both are now appended to the
+  stream for the printer the copy is actually going to, which is also the one
+  place that knows whether the make has a cutter at all; a queued job carries
+  them, so a receipt that prints tomorrow morning cuts as it would have today.
+  The cut and the kick are no longer part of the document, so the screen
+  preview, the PDF and an A5 reprint are unchanged by them.
 - **The schema upgrade pass silently dropped a column whose comment contained a
   comma.** It split each `CREATE TABLE` on top-level commas and only then
   discarded the `--` lines, so a comma inside a comment cut the comment in two

@@ -151,6 +151,17 @@ public sealed record PrinterTarget
 
     public string Paper { get; init; } = PaperKind.Roll80;
 
+    /// <summary>
+    /// The make of printer — <see cref="PrinterModel"/>.
+    /// </summary>
+    /// <remarks>
+    /// IT DECIDES ONE THING AT PRINT TIME, the cut command, and supplies the
+    /// defaults for the rest when the printer is first set up. Anything stored
+    /// before the column existed reads as the fallback and behaves as it always
+    /// did.
+    /// </remarks>
+    public string Model { get; init; } = PrinterModel.Fallback;
+
     /// <summary>Cut the roll when the job ends. Meaningless on big paper.</summary>
     public bool CutPaper { get; init; } = true;
 
@@ -168,6 +179,17 @@ public sealed record PrinterTarget
 
     /// <summary>How wide a document for this printer should be laid out.</summary>
     public int Columns => PaperKind.Columns(Paper);
+
+    /// <summary>
+    /// The cut command this printer answers to.
+    /// </summary>
+    /// <remarks>
+    /// A PRINTER WITH NO CUTTER OVERRIDES THE TICK BOX. A 58mm desk model has
+    /// nothing to cut with, so "cut the paper" on such a row is a setting that
+    /// could only ever be a mistake — the paper feeds out to be torn off either
+    /// way, and resolving it here keeps every caller from having to know.
+    /// </remarks>
+    public string CutStyle => PrinterModel.Of(Model).Cut;
 }
 
 /// <summary>What happened when the bytes were handed over.</summary>

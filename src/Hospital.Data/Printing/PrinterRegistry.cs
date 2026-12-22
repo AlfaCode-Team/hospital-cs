@@ -27,8 +27,8 @@ namespace Hospital.Data.Printing;
 public sealed class PrinterRegistry
 {
     private const string Columns =
-        "id, name, role, transport, address, paper, is_default, is_enabled, cut_paper, open_drawer, "
-        + "last_ok_at, last_error, last_error_at";
+        "id, name, role, transport, address, paper, model, is_default, is_enabled, cut_paper, "
+        + "open_drawer, last_ok_at, last_error, last_error_at";
 
     private readonly IDatabasePort _db;
     private readonly IClockPort _clock;
@@ -116,6 +116,7 @@ public sealed class PrinterRegistry
             ["transport"] = printer.Transport,
             ["address"] = printer.Address.Trim(),
             ["paper"] = printer.Paper,
+            ["model"] = printer.Model,
             ["is_default"] = printer.IsDefault ? 1 : 0,
             ["is_enabled"] = printer.IsEnabled ? 1 : 0,
             ["cut_paper"] = printer.CutPaper ? 1 : 0,
@@ -132,7 +133,7 @@ public sealed class PrinterRegistry
             // created_at IS NOT UPDATED. The same reasoning as WriteStamp's: an
             // edit that rewrote it would erase when this printer was first set
             // up, which is the one fact that dates a branch's installation.
-            ["name", "role", "transport", "address", "paper", "is_default", "is_enabled",
+            ["name", "role", "transport", "address", "paper", "model", "is_default", "is_enabled",
                 "cut_paper", "open_drawer", "updated_at"],
             cancellationToken).ConfigureAwait(false);
 
@@ -206,6 +207,7 @@ public sealed class PrinterRegistry
         Transport = row.Field<string>("transport") ?? PrinterTransport.Folder,
         Address = row.Field<string>("address") ?? "",
         Paper = row.Field<string>("paper") ?? PaperKind.Roll80,
+        Model = row.Field<string>("model") ?? PrinterModel.Fallback,
         IsDefault = row.Field<bool>("is_default"),
         IsEnabled = row.Field<bool>("is_enabled"),
         CutPaper = row.Field<bool>("cut_paper"),

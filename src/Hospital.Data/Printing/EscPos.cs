@@ -196,10 +196,68 @@ public sealed class EscPos
     /// FED FIRST. The cutter sits a few millimetres above the print head, so
     /// cutting immediately slices through the last three lines of the receipt.
     /// </remarks>
-    public EscPos Cut() => Feed(4).Control(Gs, 'V', (char)66, (char)0);
+    public EscPos Cut(string style = CutCommand.FeedAndCut)
+    {
+        Feed(4);
+
+        return style switch
+        {
+            // Function B: feed to the cutter, then a partial cut. The feed
+            // parameter is 0 because the four lines above have already done it —
+            // asking the printer to feed again would eject a blank receipt's
+            // worth of paper per document, which at forty patients a morning is
+            // most of a roll.
+            CutCommand.FeedAndCut => Control(Gs, 'V', (char)66, (char)0),
+
+            // Function A: a partial cut where the paper now stands.
+            CutCommand.Cut => Control(Gs, 'V', (char)1),
+
+            // No cutter. The feed above is the whole instruction: it puts the
+            // last line clear of the tear bar.
+            _ => this,
+        };
+    }
 
     /// <summary>Open the cash drawer, which is wired to the printer's kick port.</summary>
     public EscPos OpenDrawer() => Control(Esc, 'p', (char)0, (char)25, (char)250);
+
+    /// <summary>
+    /// The bytes that end a job on a roll: the drawer, the feed and the cut.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// NOT PART OF THE DOCUMENT, WHICH IS WHY IT IS BUILT SEPARATELY. A cut and
+    /// a drawer kick are instructions to one particular printer, not things the
+    /// receipt says: the same document goes to a 58mm printer with no cutter, to
+    /// an A4 sheet, into a PDF and onto a screen, and only one of those four
+    /// wants them. Rendering them into the document meant every copy carried
+    /// them and the settings that were supposed to decide could not.
+    /// </para>
+    /// <para>
+    /// THE DRAWER OPENS BEFORE THE PAPER IS CUT. The printer executes the stream
+    /// in order, so putting the kick first means the drawer is open while the
+    /// last lines are still printing — the cashier is reaching for change rather
+    /// than waiting for the receipt to finish. It is a tenth of a second either
+    /// way; it is also the whole difference between the till feeling quick and
+    /// feeling slow, forty times a morning.
+    /// </para>
+    /// </remarks>
+    public static byte[] Trailer(bool openDrawer, bool cutPaper, string cutStyle)
+    {
+        var trailer = new EscPos(Roll80Width);
+
+        if (openDrawer)
+        {
+            trailer.OpenDrawer();
+        }
+
+        if (cutPaper)
+        {
+            trailer.Cut(cutStyle);
+        }
+
+        return trailer.Bytes();
+    }
 
     /// <summary>The stream to send to the printer.</summary>
     public byte[] Bytes() => [.. _buffer];

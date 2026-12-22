@@ -110,7 +110,7 @@ public sealed record PrintableDocument
 
         if (PaperKind.IsRoll(printer.Paper))
         {
-            return PrintPayload.EscPosJob(EscPosBytes, title);
+            return PrintPayload.EscPosJob(WithTrailer(printer), title);
         }
 
         if (printer.Transport is PrinterTransport.Cups or PrinterTransport.Folder)
@@ -124,6 +124,45 @@ public sealed record PrintableDocument
             Bytes = System.Text.Encoding.ASCII.GetBytes(Ascii.Fold(Text)),
             Title = title,
         };
+    }
+
+    /// <summary>
+    /// The document's bytes with this printer's cut and drawer on the end.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// WHERE "CUT THE PAPER" AND "OPEN THE CASH DRAWER" ACTUALLY HAPPEN. Both
+    /// were stored on the printer, shown on its row and offered in its form for
+    /// a release before this, and neither did anything: the document builder cut
+    /// every roll unconditionally and nothing ever called
+    /// <see cref="EscPos.OpenDrawer"/> at all. A till with a drawer wired to the
+    /// printer simply never opened, which is not a setting that looks broken —
+    /// it looks like a drawer that was never wired up.
+    /// </para>
+    /// <para>
+    /// IT IS APPENDED HERE AND NOT RENDERED INTO THE DOCUMENT because this is
+    /// the one method that knows the printer. The same rendered document is
+    /// previewed on a screen, written to a PDF, reprinted onto A5 and queued for
+    /// retry; only the roll wants control codes on the end of it, and the
+    /// queued bytes are what <see cref="PayloadFor"/> returned, so a job that
+    /// prints tomorrow morning cuts exactly as it would have today.
+    /// </para>
+    /// </remarks>
+    private byte[] WithTrailer(PrinterTarget printer)
+    {
+        var trailer = EscPos.Trailer(printer.OpenDrawer, printer.CutPaper, printer.CutStyle);
+
+        if (trailer.Length == 0)
+        {
+            return EscPosBytes;
+        }
+
+        var stream = new byte[EscPosBytes.Length + trailer.Length];
+
+        EscPosBytes.CopyTo(stream, 0);
+        trailer.CopyTo(stream, EscPosBytes.Length);
+
+        return stream;
     }
 
     /// <summary>The PDF of this document, whatever the printer wants.</summary>

@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Hospital.Clinical.Api.Contracts;
 using Hospital.Clinical.Application;
+using Hospital.Clinical.Infrastructure.Controllers;
 using Hospital.Clinical.Infrastructure.Persistence;
 using Hospital.Data;
 using Hospital.Data.Policy;
@@ -235,6 +236,252 @@ public static class PrintingTests
             Assert.Equal(
                 PrintPayload.PdfKind,
                 document.PayloadFor(Target(PrinterTransport.Folder, PaperKind.A5)).Kind);
+
+            return Task.CompletedTask;
+        });
+
+        // ── The make of printer, and what it is told to do with the paper ────
+        //
+        // THE BRANCH ASKED FOR THE XPRINTER BY NAME. It speaks ESC/POS, so the
+        // bytes were never the difficulty — the difficulty was that setting one
+        // up meant knowing that `roll80` is the 80mm roll, and that two of the
+        // settings on the form did nothing at all.
+
+        tests.Add("printing", "an Xprinter cuts an 80mm roll and feeds out a 58mm one", () =>
+        {
+            var document = Anything();
+
+            // THE 80mm MODELS CARRY A CUTTER. GS V 66 0 is the cut: feed to the
+            // blade, partial cut. The four line feeds before it are the node's,
+            // because the blade sits above the print head and cutting on the
+            // spot slices through the last lines of the receipt.
+            var eighty = document.PayloadFor(Roll(PrinterModel.Xprinter80));
+
+            Assert.True(
+                Carries(eighty.Bytes, [0x1D, (byte)'V', 66, 0]),
+                "An Xprinter 80mm was not told to cut the paper.");
+
+            // THE 58mm DESK MODELS HAVE NO CUTTER AT ALL, so there is no cut
+            // command in the stream — the paper feeds out to be torn off. A
+            // command it would merely ignore is not the point: the settings
+            // screen reads this same fact and stops offering a tick box the
+            // printer cannot obey.
+            var fiftyEight = document.PayloadFor(Roll(PrinterModel.Xprinter58));
+
+            Assert.True(
+                !Carries(fiftyEight.Bytes, [0x1D, (byte)'V']),
+                "An Xprinter 58mm has no cutter, but a cut command was sent to it.");
+
+            Assert.Equal(
+                32,
+                PaperKind.Columns(PrinterModel.Of(PrinterModel.Xprinter58).Paper),
+                "A 58mm roll is 32 characters wide; at 48 every line of every receipt wraps.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("printing", "the cash drawer opens, which it never did before", () =>
+        {
+            // THIS IS THE DEFECT THIS WORK FOUND. "Open the cash drawer" was
+            // stored on the printer, shown on its row and offered in its form,
+            // and EscPos.OpenDrawer was called from nowhere in the entire
+            // codebase. A till whose drawer is wired to the printer — which is
+            // how they are wired — simply never opened, and that does not look
+            // like a setting that is broken. It looks like a drawer that was
+            // never connected.
+            var document = Anything();
+
+            var opens = document.PayloadFor(Roll(PrinterModel.Xprinter80, drawer: true));
+
+            Assert.True(
+                Carries(opens.Bytes, [0x1B, (byte)'p', 0, 25, 250]),
+                "The printer was not told to open the cash drawer.");
+
+            var shut = document.PayloadFor(Roll(PrinterModel.Xprinter80, drawer: false));
+
+            Assert.True(
+                !Carries(shut.Bytes, [0x1B, (byte)'p']),
+                "A printer with the drawer switched off was still told to open it.");
+
+            // THE KICK COMES BEFORE THE CUT. The printer runs the stream in
+            // order, so the drawer is open while the last lines are still
+            // printing and the cashier is already reaching for change.
+            var kick = IndexOf(opens.Bytes, [0x1B, (byte)'p']);
+            var cut = IndexOf(opens.Bytes, [0x1D, (byte)'V']);
+
+            Assert.True(kick >= 0 && cut > kick, "The drawer opens after the paper is cut.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("printing", "a printer told not to cut the paper does not cut it", () =>
+        {
+            // THE OTHER HALF OF THE SAME DEFECT. The document builder cut every
+            // roll unconditionally, so this tick box decided nothing either.
+            var document = Anything();
+
+            var payload = document.PayloadFor(Roll(PrinterModel.Xprinter80, cut: false));
+
+            Assert.True(
+                !Carries(payload.Bytes, [0x1D, (byte)'V']),
+                "A printer set not to cut the paper was sent a cut command.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("printing", "a printer set up before the make was asked for prints as it always did", () =>
+        {
+            // THE ONE TEST HERE THAT IS ABOUT NOT CHANGING ANYTHING. Every
+            // printer in every clinic was set up without a make, and the column
+            // defaults for them; if that default cut differently, or laid a
+            // receipt out at another width, this release would arrive as a roll
+            // of wasted paper on a Monday morning.
+            var document = Anything();
+
+            var inherited = new PrinterTarget
+            {
+                Name = "Front desk thermal",
+                Transport = PrinterTransport.Tcp,
+                Address = "10.0.0.31:9100",
+                Paper = PaperKind.Roll80,
+            };
+
+            Assert.Equal(PrinterModel.EscPos80, PrinterModel.Of(inherited.Model).Id);
+            Assert.Equal(48, inherited.Columns);
+
+            Assert.True(
+                Carries(document.PayloadFor(inherited).Bytes, [0x1D, (byte)'V', 66, 0]),
+                "A printer with no make recorded stopped cutting the way it used to.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("printing", "the make whose cutter ignores the usual command sends the older one", () =>
+        {
+            // GS V 1 IS EPSON'S FUNCTION A — a partial cut where the paper
+            // stands, with no feed of its own. The node has already fed four
+            // lines by then, so the cut still lands below the last line.
+            var payload = Anything().PayloadFor(Roll(PrinterModel.EscPosPlainCut));
+
+            Assert.True(
+                Carries(payload.Bytes, [0x1D, (byte)'V', 1]),
+                "The older cut command was not sent.");
+
+            Assert.True(
+                !Carries(payload.Bytes, [0x1D, (byte)'V', 66]),
+                "Both cut commands were sent, so the paper is cut twice.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("printing", "the cut and the drawer are not part of the document", () =>
+        {
+            // WHICH IS WHY THEY MOVED OUT OF THE BUILDER. The same rendered
+            // receipt is previewed on a screen, written to a PDF, reprinted onto
+            // A5 and queued for retry; only the roll wants control codes on the
+            // end of it, and a reader opening the PDF must not find them.
+            var document = Anything();
+
+            Assert.True(
+                document.Text.IndexOf('\x1D') < 0 && document.Text.IndexOf('\x1B') < 0,
+                "A control code reached the document's plain text.");
+
+            var cutter = document.PayloadFor(Roll(PrinterModel.Xprinter80));
+            var tearer = document.PayloadFor(Roll(PrinterModel.Xprinter58));
+
+            // THE WORDS ARE IDENTICAL AND ONLY THE TRAILER DIFFERS, so a receipt
+            // handed over at a till with a cutter and the same receipt torn off
+            // at the desk next to it say the same thing.
+            Assert.Equal(
+                Encoding.ASCII.GetString(tearer.Bytes).TrimEnd('\n'),
+                Encoding.ASCII.GetString(cutter.Bytes)[..IndexOf(cutter.Bytes, [0x1D, (byte)'V'])]
+                    .TrimEnd('\n'),
+                "The two printers were sent different documents, not the same document.");
+
+            return Task.CompletedTask;
+        });
+
+        tests.Add("printing", "the console is offered every make this build knows", async () =>
+        {
+            // THE DROPDOWN IS SERVED, NOT WRITTEN INTO THE BROWSER. The console
+            // has no copy of the makes: if this endpoint stopped sending them
+            // the Make field would be an empty select and nothing else would
+            // fail, so a printer could be saved with no make at all. The
+            // service is not touched by this action — the vocabulary is what
+            // this build understands, and the screen asking is already behind an
+            // admin gate.
+            var options = await new PrinterController(null!)
+                .Options(null, System.Threading.CancellationToken.None)
+                .ConfigureAwait(false);
+
+            Assert.True(options.IsSuccess, "The console cannot read the printer options at all.");
+
+            var payload = options.Payload;
+
+            Assert.True(payload is not null, "The options endpoint answered with nothing.");
+
+            var models = payload!.GetType().GetProperty("models")?.GetValue(payload)
+                as System.Collections.IEnumerable;
+
+            Assert.True(models is not null, "The options no longer carry the printer makes.");
+
+            var offered = new List<string>();
+
+            foreach (var model in models!)
+            {
+                var id = model.GetType().GetProperty("id")?.GetValue(model) as string;
+                var label = model.GetType().GetProperty("label")?.GetValue(model) as string;
+
+                Assert.True(!string.IsNullOrEmpty(id), "A make was offered with no id to save.");
+                Assert.True(!string.IsNullOrEmpty(label), "A make was offered with nothing to show.");
+
+                offered.Add(id!);
+            }
+
+            // EVERY ONE OF THEM, because a make that exists in the catalogue but
+            // is not offered can only be reached by editing the database.
+            foreach (var model in PrinterModel.Catalogue)
+            {
+                Assert.True(
+                    offered.Contains(model.Id),
+                    $"The settings screen is never offered {model.Id}.");
+            }
+
+            // AND THE XPRINTER IS FIRST, which is not favouritism: a list is
+            // read from the top and that is what is on the desks.
+            Assert.Equal(PrinterModel.Xprinter80, offered[0], "The Xprinter is no longer offered first.");
+        });
+
+        tests.Add("printing", "an unrecognised make prints rather than failing", () =>
+        {
+            // ASKED AT THE MOMENT A PATIENT IS STANDING AT THE TILL. A
+            // hand-edited row, or a node rolled back to an older build, must
+            // print on the commonest printer — never throw on the way to paper.
+            Assert.Equal(PrinterModel.Fallback, PrinterModel.Of("a-make-from-the-future").Id);
+            Assert.Equal(PrinterModel.Fallback, PrinterModel.Of(null).Id);
+            Assert.Equal(PrinterModel.Fallback, PrinterModel.Of("").Id);
+
+            // AND EVERY ENTRY IN THE CATALOGUE IS COHERENT. A model naming a
+            // paper or a cut this build does not have would be a dropdown entry
+            // that saves and then prints nothing.
+            foreach (var model in PrinterModel.Catalogue)
+            {
+                Assert.True(PaperKind.Known(model.Paper), $"{model.Id} names an unknown paper.");
+                Assert.True(CutCommand.Known(model.Cut), $"{model.Id} names an unknown cut.");
+                Assert.True(PrinterModel.Known(model.Id), $"{model.Id} is not in PrinterModel.All.");
+                Assert.True(
+                    PrinterTransport.Known(model.Transport),
+                    $"{model.Id} suggests a transport this node cannot reach.");
+                Assert.True(model.Hint.Length > 0, $"{model.Id} has nothing to say to the person setting it up.");
+
+                // BIG PAPER HAS NO CUTTER, by definition of being a sheet. A
+                // model that said otherwise would put a cut command in a stream
+                // that is not ESC/POS at all.
+                if (!model.IsThermal)
+                {
+                    Assert.Equal(CutCommand.None, model.Cut, $"{model.Id} is not a roll but claims a cutter.");
+                }
+            }
 
             return Task.CompletedTask;
         });
@@ -780,6 +1027,61 @@ public static class PrintingTests
         Username = "okello",
         Roles = ["admin"],
     };
+
+    /// <summary>A document to send somewhere — the words do not matter here.</summary>
+    private static PrintableDocument Anything() => DocumentBuilder.Card(
+        HospitalSettings.Empty,
+        new PatientDto { Id = "p1", PatientNo = "TST-1", FullName = "Any Body" },
+        1,
+        "TST",
+        "2026-12-22 08:00:00",
+        "nakato");
+
+    /// <summary>A thermal printer of a given make, on the paper that make holds.</summary>
+    private static PrinterTarget Roll(string model, bool cut = true, bool drawer = false) => new()
+    {
+        Name = "Front desk thermal",
+        Role = PrinterRole.Receipt,
+        Transport = PrinterTransport.Tcp,
+        Address = "10.0.0.31:9100",
+        Paper = PrinterModel.Of(model).Paper,
+        Model = model,
+        CutPaper = cut,
+        OpenDrawer = drawer,
+    };
+
+    /// <summary>Where a byte sequence starts in a stream, or -1.</summary>
+    /// <remarks>
+    /// ON THE BYTES AND NOT ON THE TEXT. A cut command decoded as characters is
+    /// "\x1DV B \0", which a test can match by accident against a receipt that
+    /// merely contains a V; the control codes are what the printer reads.
+    /// </remarks>
+    private static int IndexOf(byte[] stream, byte[] sequence)
+    {
+        for (var start = 0; start + sequence.Length <= stream.Length; start++)
+        {
+            var matched = true;
+
+            for (var offset = 0; offset < sequence.Length; offset++)
+            {
+                if (stream[start + offset] != sequence[offset])
+                {
+                    matched = false;
+
+                    break;
+                }
+            }
+
+            if (matched)
+            {
+                return start;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool Carries(byte[] stream, byte[] sequence) => IndexOf(stream, sequence) >= 0;
 
     private static PrinterTarget Target(string transport, string paper) => new()
     {

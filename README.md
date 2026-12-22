@@ -577,10 +577,43 @@ This process runs on the hospital's own LAN. It opens the socket.
 | **Reached by** | `tcp` (RAW/JetDirect on 9100 — the one to prefer: no driver on any workstation), `windows` (the spooler), `cups`, `folder` (one file per job — PRN-5's *save as PDF*). |
 | **On Windows** | ESC/POS goes through the spooler as `RAW`; big paper goes as **`TEXT`**, which the spooler's own print processor renders through whatever driver the printer has. That one choice is what makes A4 work on any installed Windows printer with no PDF dependency at all. |
 | **PDF** | Written by hand, no dependency, base-14 Courier — the documents are lines of text, and a PDF library would bring layout, images, embedded fonts and a supply-chain surface to render them. |
+| **Make** | `xprinter-80`, `xprinter-58`, two generic ESC/POS entries, one for firmware whose cutter only answers the older command, and one for an office printer. Choosing it fills in the paper, the cut and the drawer; at print time it decides **one** thing, which cut command to send. |
 
 Printers are configured per machine under **This node → Printers**, which is
 admin-only — a printer's address decides where the hospital's receipts come out,
 so it is a money-handling setting wearing a technician's clothes.
+
+#### Setting up an Xprinter
+
+The question the form asks first is the one somebody at a reception desk can
+answer: **which printer is this?** The make is written on the case. Choosing it
+fills in everything else, and every field can still be changed afterwards,
+because the next branch will buy something that is not on the list.
+
+| The printer | Choose | Reached by |
+|---|---|---|
+| Xprinter XP-80, XP-Q200, XP-N160 and the rest of the 80mm family | *Xprinter 80mm* | **USB** — install the Xprinter driver, then `windows` with the queue name exactly as *Printers & scanners* shows it. **Network** — `tcp` with the printer's address, which needs no driver on any machine and is the one to prefer. |
+| Xprinter XP-58, XP-58IIH — the small desk models | *Xprinter 58mm* | `windows`, usually. The roll is 58mm, so a receipt is laid out 32 characters wide rather than 48. |
+
+The three things worth knowing before the first morning:
+
+- **A 58mm Xprinter has no cutter.** The paper feeds out to be torn off, and the
+  settings screen stops offering *cut the paper* for that make rather than
+  leaving a tick box that does nothing.
+- **The cash drawer is wired to the printer, not to the computer.** Tick *open
+  the cash drawer* on the 80mm make and the kick goes out with each receipt,
+  before the cut, so the drawer is open while the last lines are still printing.
+- **Print the test page.** It names the make, the transport, the address and the
+  width, carries a ruler exactly as wide as the paper is configured to be, and
+  says whether the paper is about to be cut. A printer that is not cutting looks
+  exactly like a printer that was told not to; the page is the difference. If it
+  prints correctly but never cuts, change the make to *80mm thermal printer
+  whose cutter ignores the usual command* — it sends `GS V 1` instead of
+  `GS V 66 0`.
+
+Nothing above is Xprinter-specific in the bytes: an Xprinter speaks ESC/POS, and
+so does this node. What the list changes is whether the person holding the
+printer can set it up without knowing that `roll80` means the 80mm one.
 
 #### A failed print must not consume a copy number
 

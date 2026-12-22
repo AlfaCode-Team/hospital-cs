@@ -46,7 +46,35 @@ public sealed class PrinterController
             transports = PrinterTransport.All,
             papers = PaperKind.All,
             rawPort = Printers.RawPort,
+
+            // THE MAKES, WITH WHAT EACH ONE IMPLIES. The console fills the
+            // paper, the cut and the drawer from whichever is chosen, so the
+            // person setting up a till answers the one question they can — which
+            // printer is this? — instead of three they cannot.
+            models = Models(),
         }));
+
+    private static IReadOnlyList<object> Models()
+    {
+        var models = new List<object>(PrinterModel.Catalogue.Count);
+
+        foreach (var model in PrinterModel.Catalogue)
+        {
+            models.Add(new
+            {
+                id = model.Id,
+                label = model.Label,
+                paper = model.Paper,
+                transport = model.Transport,
+                hasCutter = model.Cut != CutCommand.None,
+                hasDrawer = model.HasDrawer,
+                thermal = model.IsThermal,
+                hint = model.Hint,
+            });
+        }
+
+        return models;
+    }
 
     public async Task<ActionResult> Save(
         SavePrinterRequest body,
