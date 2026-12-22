@@ -95,7 +95,10 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # NO macOS FOR NOW. GitHub's macOS runners were too scarce to get: v0.5.0
+        # and v0.6.0 both waited 15 minutes for one and were cancelled, which
+        # skipped the whole release. Windows and Linux are what the clinics run.
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -155,18 +158,14 @@ jobs:
           - os: ubuntu-latest
             rid: linux-arm64
             debarch: arm64
-          # ONE MACHINE FOR BOTH MAC TARGETS. Two legs each asking for
-          # macos-latest meant two draws from the scarcest queue GitHub has, and
-          # v0.1.0 lost one of them: "the job was not acquired by Runner of type
-          # hosted even after multiple attempts", with five of six packages
-          # already built and the release skipped. pkgbuild only archives a
-          # directory tree and has no opinion about the payload's architecture,
-          # so one arm64 runner builds both .pkg files. The x64 binary is
-          # cross-built here and is not exercised on Intel hardware by this
-          # workflow - it never was.
-          - os: macos-latest
-            rid: osx-arm64
-            extraRid: osx-x64
+          # NO macOS PACKAGE FOR NOW. A macOS runner could not be had: v0.1.0,
+          # v0.5.0 and v0.6.0 each lost this leg to "the job was not acquired by
+          # Runner of type hosted even after multiple attempts", and a lost leg
+          # skips the whole release. To bring it back, restore this entry (one
+          # arm64 runner builds both .pkg files; see packaging/macos):
+          #   - os: macos-latest
+          #     rid: osx-arm64
+          #     extraRid: osx-x64
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -350,13 +349,12 @@ jobs:
             | Just the program, nothing else | `Hospital.Node-*-win-x64.exe` — **not an installer**; see below |
             | Debian or Ubuntu | `hkm-hospital-node_*_amd64.deb` / `_arm64.deb` |
             | Any other Linux | `hospital-node-*-linux-*.tar.gz` |
-            | macOS | `hkm-hospital-node-*-osx-arm64.pkg` (Apple silicon) or `-osx-x64.pkg` |
 
             Nothing here needs a .NET runtime installed: every build is
             self-contained.
 
-            **Nothing here is code-signed.** Windows SmartScreen and macOS
-            Gatekeeper will both warn on first run. Check the download against
+            **Nothing here is code-signed.** Windows SmartScreen will warn on
+            first run. Check the download against
             `SHA256SUMS` on this page before installing it.
 
             After installing, set the branch id — the node refuses to start
