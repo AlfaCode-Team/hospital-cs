@@ -1747,3 +1747,367 @@ fieldset.field { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
   cursor: pointer;
   min-height: 0;
 }
+
+/* ── A screen of figures ───────────────────────────────────────────────── */
+
+/* The dates a screen of figures covers: a row of date boxes and one button. */
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.period-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+
+/* A figure is read, not pressed, unless it leads somewhere. */
+.tile-figure { cursor: default; }
+button.tile-figure { cursor: pointer; }
+div.tile-figure:hover { background: var(--panel); }
+.tile-figure.is-due .n { color: var(--danger); }
+
+.facts-block { margin-top: 18px; }
+.facts-block h3 {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.facts + .facts-block, .tiles + .facts { margin-top: 12px; }
+
+/* A split as bars, proportional to the largest: which line earned the most. */
+.bars { display: grid; gap: 6px; margin-top: 4px; }
+.bar-row { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
+.bar-label { flex: 0 0 8rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { flex: 1 1 auto; height: 8px; background: var(--face-2); }
+.bar-fill { display: block; height: 100%; background: var(--accent); }
+.bar-value { flex: 0 0 6rem; text-align: right; font-variant-numeric: tabular-nums; }
+.facts-block h4 { margin: 0 0 6px; font-size: 0.9rem; font-weight: 600; color: var(--ink); }
+/* ═══════════════════════════════════════════════════════════════════════════
+ * THE MODERN LAYER (December 2026).
+ *
+ * Staff asked for a console that looks like a professional clinical system
+ * rather than a WinForms form: softer surfaces, rounded cards, a dark menu,
+ * and a clear signed-in user. Everything above still holds; this layer only
+ * re-points tokens and shapes, so dark mode and the hospital's colour schemes
+ * keep working. Contrast is re-measured: every ink below meets WCAG AA (4.5:1)
+ * on white and on the page background. Still no web font and no CDN.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --face: #f3f5f8;
+  --face-2: #eceff3;
+  --control: #ffffff;
+  --control-hover: #eef4fc;
+  --control-press: #dbe8f8;
+  --window: #ffffff;
+  --border: #c3c9d1;
+  --border-field: #8a929c;
+  --title-bg: #ffffff;
+
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --panel-2: #f8fafc;
+
+  --ink: #111827;           /* 17.7:1 on white */
+  --ink-soft: #374151;      /* 10.3:1 on white */
+  --ink-faint: #5b6472;     /* 5.9:1 on white, 5.4:1 on the page */
+
+  --line: #e1e5ea;
+  --line-soft: #eceff3;
+
+  --accent: #0b63c9;        /* 5.6:1 on white */
+  --accent-deep: #084c9a;
+  --accent-soft: #e3eefb;
+
+  --r: 8px;
+  --r-lg: 12px;
+  --lift: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  --lift-hover: 0 4px 12px rgba(16, 24, 40, 0.10);
+}
+
+/* A DARK MENU BY DEFAULT. A hospital whose cloud picks a scheme still gets its
+   own colour; one that picks none gets a deep navy instead of plain white. */
+:root:not([data-scheme]) {
+  --side-bg: #0f2742;
+  --side-ink: #d6e1ee;      /* 11.6:1 on the menu */
+  --side-ink-muted: #9fb3c8;/* 6.6:1 on the menu */
+  --side-ink-active: #ffffff;
+  --side-line: #1c3a5c;
+  --side-hover: #18375a;
+  --side-active: rgba(255, 255, 255, 0.14);
+  --side-rule: #5aa9ff;
+}
+
+body { background: var(--bg); }
+
+/* ── Controls ── */
+.btn {
+  border-radius: var(--r);
+  border-color: var(--border);
+  font-weight: 500;
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.btn-primary {
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+.btn-primary:hover:not(:disabled) { background: var(--accent-deep); border-color: var(--accent-deep); color: #ffffff; }
+.btn-primary:active:not(:disabled) { background: var(--accent-deep); border-color: var(--accent-deep); color: #ffffff; }
+.btn-danger { border-radius: var(--r); }
+
+input, select, textarea { border-radius: var(--r); }
+input[type="checkbox"], input[type="radio"] { border-radius: 4px; }
+input:focus, select:focus, textarea:focus {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.card, .panel, .dialog, .notice, .toast, .row, .grid-wrap {
+  border-radius: var(--r-lg);
+}
+.card, .panel, .row, .grid-wrap {
+  border-color: var(--line);
+  box-shadow: var(--lift);
+}
+.dialog { box-shadow: 0 20px 50px rgba(16, 24, 40, 0.25); }
+.toast { box-shadow: var(--lift-hover); }
+.chip, .seg { border-radius: 999px; }
+
+/* ── The top bar ── */
+.topbar { background: var(--title-bg); border-bottom: 1px solid var(--line); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
+.topbar-in { padding: 8px 18px; gap: 12px; border-bottom: 1px solid var(--line-soft); }
+.branch {
+  padding: 4px 10px;
+  border-radius: var(--r);
+  background: var(--side-bg);
+  color: #ffffff;
+  font-size: 0.85rem;
+}
+.sync-chip { border-radius: 999px; background: var(--panel-2); border-color: var(--line); }
+.dot { border-radius: 50%; }
+.topbar-end { gap: 10px; }
+.topbar-end .btn { min-height: 34px; border-radius: var(--r); }
+
+.whoami {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: none;
+  overflow: visible;
+}
+.whoami .avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #0b63c9;       /* fixed: white on it is 5.6:1 in both schemes */
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.whoami .who-text { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.whoami .who-name { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
+.whoami .who-role { font-size: 0.75rem; color: var(--ink-faint); overflow: hidden; text-overflow: ellipsis; max-width: 26ch; }
+@media (max-width: 559px) { .whoami .who-text { display: none; } }
+
+/* ── The four tabs, as an underlined strip ── */
+.tabs { background: var(--title-bg); padding: 0 18px; border-bottom: 0; gap: 4px; }
+.tab {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+.tab + .tab { margin-left: 0; }
+.tab:hover:not([aria-current="page"]) { background: none; color: var(--accent); border-bottom-color: var(--line); }
+.tab[aria-current="page"] {
+  background: none;
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ── The page ── */
+@media (min-width: 860px) {
+  .shell { grid-template-columns: 256px minmax(0, 1fr); max-width: none; }
+}
+.main { padding: 22px 26px calc(40px + env(safe-area-inset-bottom)); }
+@media (min-width: 860px) { .shell > .main { max-width: 1240px; } }
+.view-head { margin-bottom: 14px; }
+.view-head h2 { font-size: 1.4rem; font-weight: 650; letter-spacing: -0.01em; }
+
+/* ── The menu ── */
+.side { border: 0; padding: 12px 10px 24px; }
+.side-head { border-bottom-color: var(--side-line); }
+.side-search {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  margin: 0 0 10px;
+  padding: 0 12px;
+  border: 1px solid var(--side-line);
+  border-radius: var(--r);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--side-ink-active);
+  font-size: 0.9rem;
+}
+.side-search::placeholder { color: var(--side-ink-muted); }
+.side-search:hover { border-color: var(--side-ink-muted); }
+.side-search:focus { border-color: var(--side-rule); box-shadow: none; outline: 2px solid var(--side-rule); outline-offset: 1px; }
+.side-group { margin: 0 0 6px; }
+.side-group > summary {
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r);
+  font-size: 0.72rem;
+  letter-spacing: 0.07em;
+}
+.side-link {
+  min-height: 34px;
+  margin: 1px 0;
+  padding: 7px 10px 7px 22px;
+  border-left: 0;
+  border-radius: var(--r);
+  font-size: 0.92rem;
+}
+.side-link[aria-current="page"] {
+  border-left: 0;
+  box-shadow: inset 3px 0 0 var(--side-rule);
+}
+.side-link .side-count { border-radius: 999px; }
+.side-link .ro {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--side-line);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  line-height: 16px;
+}
+.side-note {
+  margin: 14px 8px 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--side-line);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--side-ink-muted);
+}
+.side-toggle {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 12px;
+  padding: 0 10px;
+  border: 1px dashed var(--side-line);
+  border-radius: var(--r);
+  background: none;
+  color: var(--side-ink-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-align: center;
+}
+.side-toggle:hover { color: var(--side-ink-active); border-color: var(--side-ink-muted); background: var(--side-hover); }
+.side .empty { color: var(--side-ink-muted); padding: 6px 8px; }
+
+/* ── Tiles and figures ── */
+.tiles { gap: 12px; }
+.tile {
+  min-height: 84px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tint, var(--accent));
+  border-radius: var(--r-lg);
+  box-shadow: var(--lift);
+  transition: box-shadow 0.15s ease, transform 0.15s ease, background-color 0.15s ease;
+}
+.tile:hover:not([aria-pressed="true"]) { background: var(--panel); box-shadow: var(--lift-hover); }
+.tile .n { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.01em; }
+.tile .q { font-size: 0.85rem; color: var(--ink-faint); }
+.tile.is-idle { background: var(--panel-2); box-shadow: none; border-left-color: var(--line); }
+.tile.is-idle .n { color: var(--ink-faint); }
+@media (prefers-reduced-motion: no-preference) {
+  .tile:hover:not([aria-pressed="true"]):not(.is-idle) { transform: translateY(-1px); }
+}
+
+.facts-block h3, .panel > h3 {
+  font-size: 0.78rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.bar-track { border-radius: 999px; overflow: hidden; }
+.bar-fill { border-radius: 999px; }
+
+/* ── The grid ── */
+.grid-wrap { overflow: auto; background: var(--panel); }
+.grid th {
+  background: var(--panel-2);
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-color: var(--line);
+}
+.grid td { border-color: var(--line-soft); }
+.grid tbody tr:hover { background: var(--control-hover); }
+
+/* ── Sign in: a centred card, the mark above the hospital's name ── */
+.signin { background: linear-gradient(160deg, #0f2742 0%, #163a63 45%, var(--bg) 45.1%); }
+.signin-card {
+  max-width: 400px;
+  padding: 32px 28px 26px;
+  border-radius: 16px;
+  border-color: var(--line);
+  box-shadow: 0 20px 50px rgba(16, 24, 40, 0.18);
+}
+.signin-card h1 {
+  order: 0;
+  margin: 0 0 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+.signin-mark {
+  align-self: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: var(--accent);
+  font-size: 1.8rem;
+}
+.signin-where { text-align: center; margin-bottom: 14px; }
+.signin-card .lede { text-align: center; font-size: 0.88rem; color: var(--ink-faint); }
+.signin-card .btn-block { min-height: 46px; margin-top: 6px; font-size: 1rem; }
+.password-row input { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.password-row .btn { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* The menu runs the full height of the window, under the top bar. */
+@media (min-width: 860px) {
+  .shell { align-items: stretch; min-height: calc(100vh - 96px); }
+  .side { min-height: 100%; }
+}

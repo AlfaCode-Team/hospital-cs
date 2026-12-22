@@ -366,12 +366,14 @@
       </div>
       <p class="screen-about" id="screen-about" hidden></p>
       <div class="actions" id="screen-actions"></div>
-      <div class="search">
+      <!-- A screen of figures over a period asks for its dates here; a list never does. -->
+      <form class="period" id="screen-period" hidden></form>
+      <div class="search" id="screen-search-row">
         <label class="sr-only" for="screen-q">Search this list</label>
         <input id="screen-q" type="search" autocomplete="off" placeholder="Search">
         <button type="button" class="btn" id="screen-search">Search</button>
       </div>
-      <div class="field-check">
+      <div class="field-check" id="screen-voided-row">
         <label for="screen-voided">
           <input type="checkbox" id="screen-voided">
           Show cancelled and corrected records

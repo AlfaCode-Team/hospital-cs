@@ -250,7 +250,14 @@ public static class HospitalApi
                     body.Q = Query(context, "q") ?? Query(context, "term");
                     body.Page = Number(Query(context, "page"), 1);
                     body.Size = Number(Query(context, "size"), 0);
-                    body.Voided = string.Equals(Query(context, "voided"), "1", StringComparison.Ordinal);
+                    // "true" IS WHAT THE CONSOLE SENDS. Reading only "1" meant
+                    // the "Show cancelled and corrected records" box did nothing.
+                    var voided = Query(context, "voided");
+                    body.Voided = string.Equals(voided, "1", StringComparison.Ordinal)
+                        || string.Equals(voided, "true", StringComparison.OrdinalIgnoreCase);
+                    body.Date = Query(context, "date");
+                    body.From = Query(context, "from");
+                    body.To = Query(context, "to");
 
                     return body;
                 }),

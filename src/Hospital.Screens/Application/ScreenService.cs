@@ -39,6 +39,7 @@ public sealed class ScreenService : IScreenService
     private readonly ScreenWriter _writer;
     private readonly SchemaFacts _schema;
     private readonly string _branchId;
+    private readonly FactsReader _facts;
 
     public ScreenService(
         IDatabasePort db,
@@ -46,7 +47,8 @@ public sealed class ScreenService : IScreenService
         ActionPlanner planner,
         ScreenWriter writer,
         SchemaFacts schema,
-        string branchId)
+        string branchId,
+        FactsReader? facts = null)
     {
         _db = db;
         _permits = permits;
@@ -54,6 +56,7 @@ public sealed class ScreenService : IScreenService
         _writer = writer;
         _schema = schema;
         _branchId = branchId;
+        _facts = facts ?? new FactsReader(db, branchId, TimeProvider.System);
     }
 
     private static Declaration Declaration => DeclarationLoader.Current;
@@ -111,11 +114,38 @@ public sealed class ScreenService : IScreenService
             // which is what they are owed.
             if (items.Count > 0)
             {
-                sections.Add(new NavSection(section.Id, section.Label, items));
+                sections.Add(new NavSection(section.Id, section.Label, items) { Own = IsOwn(permit, section) });
             }
         }
 
         return new NavView(sections);
+    }
+
+    private static readonly HashSet<string> Everyones = new(StringComparer.Ordinal) { "overview", "messages" };
+
+    /// <summary>
+    /// Is this section the caller's own work? Overview and Messages are
+    /// everybody's; any other section is theirs only when they may write in
+    /// it. Rows with no module (the till, the inbox) do not count — every
+    /// signed-in person has those, and counting them would make Billing a
+    /// nurse's department because "My till" is in it.
+    /// </summary>
+    private static bool IsOwn(Permit permit, Section section)
+    {
+        if (Everyones.Contains(section.Id))
+        {
+            return true;
+        }
+
+        foreach (var screen in section.Items)
+        {
+            if (!string.IsNullOrEmpty(screen.Module) && permit.May(screen.Module, "create"))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -183,6 +213,41 @@ public sealed class ScreenService : IScreenService
         CancellationToken cancellationToken = default)
     {
         var screen = Screen(query.Screen);
+
+        // A SCREEN OF FIGURES IS NOT A LIST. Dashboard, the till, today's
+        // sales and the rest are one object computed from many tables, which
+        // the cloud does in its services; FactsReader does the same here, with
+        // the same gate in front of it.
+        if (!string.Equals(screen.Kind, "list", StringComparison.Ordinal))
+        {
+            var allowed = await _permits.ForAsync(caller, cancellationToken).ConfigureAwait(false);
+
+            Require(allowed, screen.Module, screen.Level);
+
+            var figures = await _facts.ReadAsync(screen.Id, query, caller, allowed, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new ListView(
+                screen.Id,
+                screen.Label,
+                screen.About,
+                screen.Empty,
+                [],
+                0,
+                1,
+                0,
+                [],
+                Offers(allowed, screen.Id),
+                [])
+            {
+                Kind = screen.Kind,
+                Facts = figures.Facts,
+                Period = figures.Period,
+                Args = figures.Args,
+                Links = figures.Links,
+            };
+        }
+
         var spec = Spec(query.Screen);
         var permit = await _permits.ForAsync(caller, cancellationToken).ConfigureAwait(false);
 

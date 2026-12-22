@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -106,6 +107,18 @@ public sealed class ListQuery
     /// to have an answer at a reception desk.
     /// </remarks>
     public bool Voided { get; set; }
+
+    /// <summary>
+    /// The day a screen of figures is about (<c>YYYY-MM-DD</c>), where it takes
+    /// one. Empty means today, in this machine's time zone.
+    /// </summary>
+    public string? Date { get; set; }
+
+    /// <summary>The first day of a range of figures, inclusive.</summary>
+    public string? From { get; set; }
+
+    /// <summary>The last day of a range of figures, inclusive.</summary>
+    public string? To { get; set; }
 }
 
 /// <summary>A request for one record.</summary>
@@ -120,7 +133,16 @@ public sealed class DetailQuery
 public sealed record NavView(IReadOnlyList<NavSection> Sections);
 
 /// <summary>One sidebar group and the rows in it this caller may open.</summary>
-public sealed record NavSection(string Id, string Label, IReadOnlyList<NavItem> Items);
+public sealed record NavSection(string Id, string Label, IReadOnlyList<NavItem> Items)
+{
+    /// <summary>
+    /// True when this is the caller's own work: Overview and Messages, or a
+    /// section where they may write at least one row. A section they may only
+    /// read is somebody else's department; the console keeps it out of the
+    /// way until asked, because a menu of every door in the hospital confuses.
+    /// </summary>
+    public bool Own { get; init; } = true;
+}
 
 /// <summary>One sidebar row.</summary>
 public sealed record NavItem(
@@ -143,7 +165,29 @@ public sealed record ListView(
     int Size,
     IReadOnlyList<string> Omitted,
     IReadOnlyList<ActionOffer> Actions,
-    IReadOnlyList<string> Columns);
+    IReadOnlyList<string> Columns)
+{
+    /// <summary>
+    /// <c>list</c>, or the kind of a screen of figures: <c>facts</c>,
+    /// <c>dashboard</c> or <c>reports</c>. Those carry <see cref="Facts"/> and
+    /// no rows.
+    /// </summary>
+    public string Kind { get; init; } = "list";
+
+    /// <summary>The figures, shaped as the cloud's own endpoint shapes them.</summary>
+    public IReadOnlyDictionary<string, object?>? Facts { get; init; }
+
+    /// <summary>The arguments this screen takes (<c>date</c>, or <c>from</c> and <c>to</c>).</summary>
+    public IReadOnlyList<string> Period { get; init; } = [];
+
+    /// <summary>The values those arguments actually had, defaults included.</summary>
+    public IReadOnlyDictionary<string, string> Args { get; init; } =
+        new Dictionary<string, string>(0, StringComparer.Ordinal);
+
+    /// <summary>Where a figure leads, keyed by its payload key (<c>queue:waiting_doctor</c>).</summary>
+    public IReadOnlyDictionary<string, string> Links { get; init; } =
+        new Dictionary<string, string>(0, StringComparer.Ordinal);
+}
 
 /// <summary>One record and its panels.</summary>
 public sealed record DetailView(

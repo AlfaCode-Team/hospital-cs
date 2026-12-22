@@ -926,7 +926,7 @@
     $('branch-code').textContent = (user && user.branchCode) || '··';
     rememberWhere(login);
     rememberScheme(login);
-    $('whoami').textContent = (user && (user.fullName || user.username)) || '';
+    renderWhoami(user);
     $('whoami').title = user
       ? (user.fullName || user.username) + ((user.roles && user.roles.length)
           ? ' — ' + user.roles.join(', ')
@@ -1001,6 +1001,30 @@
    * What this buys is that nobody is offered a screen that answers 403, which
    * is the thing that makes staff believe the system is broken.
    */
+  /* WHO IS SIGNED IN, AND AS WHAT. Initials in a circle, the name, and the
+     roles underneath: at a shared reception desk the first question is whose
+     session this is. */
+  function renderWhoami(user) {
+    var host = clear($('whoami'));
+    if (!user) { return; }
+
+    var name = user.fullName || user.username || '';
+    var initials = name.split(/\s+/).filter(Boolean).slice(0, 2)
+      .map(function (part) { return part.charAt(0).toUpperCase(); }).join('');
+    var roles = (user.roles || []).map(function (role) {
+      return role.charAt(0).toUpperCase() + role.slice(1).replace(/_/g, ' ');
+    });
+
+    host.appendChild(el('span', 'avatar', initials || '?')).setAttribute('aria-hidden', 'true');
+    var text = host.appendChild(el('span', 'who-text'));
+    text.appendChild(el('span', 'who-name', name));
+    if (roles.length) {
+      text.appendChild(el('span', 'who-role', roles.length > 2
+        ? roles.slice(0, 2).join(', ') + ' +' + (roles.length - 2)
+        : roles.join(', ')));
+    }
+  }
+
   function applyPermissions() {
     var allowed = {
       queues: may('visits', 'view'),
@@ -1090,7 +1114,7 @@
   /* The screen currently open, and where in it. Reset whenever the screen
      changes, because a page number from a list of eight hundred nominations
      carried onto a list of four wards is an empty page nobody asked for. */
-  var screenState = { id: '', label: '', page: 1, size: 50, q: '', voided: false, kind: 'list' };
+  var screenState = { id: '', label: '', page: 1, size: 50, q: '', voided: false, kind: 'list', args: {} };
   var recordState = { screen: '', id: '' };
   var formState = { key: '', id: '', after: null };
 
@@ -1112,6 +1136,48 @@
     });
   }
 
+  /*
+   * THE MENU IS THIS PERSON'S WORK, NOT THE HOSPITAL'S MAP.
+   *
+   * The node marks each section `own` when it is Overview, Messages, or a
+   * department this person writes in. Everything else is a department they
+   * may only look at, and listing those beside their own work made a cashier
+   * scroll past the ward, the theatre and the blood bank to find Bills. They
+   * stay one switch away, at the bottom, remembered per machine.
+   */
+  var OTHERS_KEY = 'hms.nav.others';
+
+  function showingOthers() {
+    try { return localStorage.getItem(OTHERS_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function navGroup(section) {
+    var group = el('details', 'side-group');
+    group.setAttribute('data-section', section.id || '');
+    var summary = el('summary', null, section.label || section.id);
+    group.appendChild(summary);
+
+    (section.items || []).forEach(function (item) {
+      var link = el('button', 'side-link', item.label || item.id);
+      link.type = 'button';
+      link.setAttribute('data-screen', item.id);
+      if (item.about) { link.title = item.about; }
+
+      /* READ-ONLY IS SAID, NOT IMPLIED. A role that can open the pharmacy but
+         not dispense from it should learn that from the tree rather than from
+         a form with no Save button. */
+      /* Only on lists: a dashboard or a page of figures is read by everyone,
+         and a tag on it says nothing. */
+      if (item.mayWrite === false && (!item.kind || item.kind === 'list')) {
+        link.appendChild(el('span', 'ro', 'view only'));
+      }
+
+      group.appendChild(link);
+    });
+
+    return group;
+  }
+
   function renderNav(sections) {
     var tree = clear($('side-tree'));
 
@@ -1120,28 +1186,78 @@
       return;
     }
 
-    sections.forEach(function (section) {
-      var group = el('details', 'side-group');
-      var summary = el('summary', null, section.label || section.id);
-      group.appendChild(summary);
+    var own = sections.filter(function (s) { return s.own !== false; });
+    var others = sections.filter(function (s) { return s.own === false; });
 
-      (section.items || []).forEach(function (item) {
-        var link = el('button', 'side-link', item.label || item.id);
-        link.type = 'button';
-        link.setAttribute('data-screen', item.id);
-        if (item.about) { link.title = item.about; }
+    /* A filter over the menu: typing "bill" is quicker than remembering which
+       department Bills lives in. */
+    var search = el('input', 'side-search');
+    search.type = 'search';
+    search.id = 'side-search';
+    search.placeholder = 'Find a screen\u2026';
+    search.setAttribute('aria-label', 'Find a screen');
+    search.autocomplete = 'off';
+    tree.appendChild(search);
 
-        /* READ-ONLY IS SAID, NOT IMPLIED. A role that can open the pharmacy but
-           not dispense from it should learn that from the tree rather than from
-           a form with no Save button. */
-        if (item.mayWrite === false) {
-          link.appendChild(el('span', 'ro', 'read only'));
-        }
+    var mine = el('div', 'side-mine');
+    own.forEach(function (section, index) {
+      var group = navGroup(section);
+      if (index === 0) { group.open = true; }
+      mine.appendChild(group);
+    });
+    tree.appendChild(mine);
 
-        group.appendChild(link);
+    var rest = null;
+    var toggle = null;
+
+    if (others.length) {
+      rest = el('div', 'side-others');
+      rest.appendChild(el('p', 'side-note', 'Other departments \u2014 view only'));
+      others.forEach(function (section) { rest.appendChild(navGroup(section)); });
+      show(rest, showingOthers());
+      tree.appendChild(rest);
+
+      toggle = el('button', 'side-toggle');
+      toggle.type = 'button';
+      toggle.id = 'side-others-toggle';
+      var label = function () {
+        toggle.textContent = rest.hidden ? 'Show other departments (' + others.length + ')' : 'Hide other departments';
+        toggle.setAttribute('aria-expanded', rest.hidden ? 'false' : 'true');
+      };
+      label();
+      toggle.addEventListener('click', function () {
+        show(rest, rest.hidden);
+        try { localStorage.setItem(OTHERS_KEY, rest.hidden ? '0' : '1'); } catch (e) { /* private window */ }
+        label();
+      });
+      tree.appendChild(toggle);
+    }
+
+    var none = el('p', 'empty side-none', 'No screen by that name.');
+    show(none, false);
+    tree.appendChild(none);
+
+    search.addEventListener('input', function () {
+      var term = search.value.trim().toLowerCase();
+      var hits = 0;
+
+      tree.querySelectorAll('.side-group').forEach(function (group) {
+        var any = false;
+        group.querySelectorAll('.side-link').forEach(function (link) {
+          var match = !term || link.textContent.toLowerCase().indexOf(term) >= 0
+            || (group.firstChild.textContent || '').toLowerCase().indexOf(term) >= 0;
+          show(link, match);
+          if (match) { any = true; hits++; }
+        });
+        show(group, any);
+        if (term) { group.open = any; }
       });
 
-      tree.appendChild(group);
+      /* A search reaches the other departments too, whatever the switch says:
+         someone typing a screen's name is asking for it. */
+      if (rest) { show(rest, term ? true : showingOthers()); }
+      if (toggle) { show(toggle, !term); }
+      show(none, !!term && hits === 0);
     });
   }
 
@@ -1159,7 +1275,7 @@
 
   function openScreen(id, label) {
     if (screenState.id !== id) {
-      screenState = { id: id, label: label || '', page: 1, size: 50, q: '', voided: false, kind: 'list' };
+      screenState = { id: id, label: label || '', page: 1, size: 50, q: '', voided: false, kind: 'list', args: {} };
       $('screen-q').value = '';
       $('screen-voided').checked = false;
     }
@@ -1182,6 +1298,11 @@
            screen marked inside a collapsed section nobody can see. */
         var group = link.closest('.side-group');
         if (group) { group.open = true; }
+
+        /* A screen opened from elsewhere (a tile, a crumb) may live in another
+           department; its row must be on screen while it is the open one. */
+        var others = link.closest('.side-others');
+        if (others) { others.hidden = false; }
       } else {
         link.removeAttribute('aria-current');
       }
@@ -1195,6 +1316,9 @@
     var query = '?page=' + screenState.page + '&size=' + screenState.size;
     if (screenState.q) { query += '&q=' + encodeURIComponent(screenState.q); }
     if (screenState.voided) { query += '&voided=true'; }
+    Object.keys(screenState.args).forEach(function (key) {
+      if (screenState.args[key]) { query += '&' + key + '=' + encodeURIComponent(screenState.args[key]); }
+    });
 
     var body = clear($('screen-body'));
     body.appendChild(el('p', 'empty', 'Loading…'));
@@ -1227,6 +1351,26 @@
 
     renderOffers($('screen-actions'), view.actions, null, refreshScreen);
 
+    /* A SCREEN OF FIGURES HAS NOTHING TO SEARCH AND NOTHING TO VOID. Leaving
+       the box up over a till total invites a search that can only ever answer
+       the same three numbers. */
+    screenState.kind = view.kind || 'list';
+    var figures = screenState.kind !== 'list';
+    show($('screen-search-row'), !figures);
+    show($('screen-voided-row'), !figures);
+    renderPeriod(figures ? view : null);
+
+    if (figures) {
+      var slot = clear($('screen-body'));
+      show($('screen-pager'), false);
+      show($('screen-omitted'), false);
+
+      if (screenState.kind === 'dashboard') { renderDashboard(view.facts || {}, slot); }
+      else { renderFacts(view.facts, slot, view.links || {}, view.empty); }
+
+      return;
+    }
+
     var body = clear($('screen-body'));
     var rows = view.rows || [];
 
@@ -1248,6 +1392,293 @@
     } else {
       show(omitted, false);
     }
+  }
+
+  /* ── A screen of figures ─────────────────────────────────────────────── */
+
+  /*
+   * THE PERIOD A SCREEN OF FIGURES COVERS, AS THE SERVER SAYS IT.
+   *
+   * `period` names the arguments the screen takes (`date`, or `from` and `to`)
+   * and `args` the values it actually used, defaults included — so the boxes
+   * open showing "today" rather than empty boxes that mean today without
+   * saying so.
+   */
+  function renderPeriod(view) {
+    var form = clear($('screen-period'));
+    var names = view && view.period ? view.period : [];
+
+    if (!names.length) { show(form, false); return; }
+
+    names.forEach(function (name) {
+      var id = 'screen-period-' + name;
+      var wrap = el('label', 'period-field', PERIOD_WORDS[name] || heading(name));
+      var input = el('input');
+
+      input.type = 'date';
+      input.id = id;
+      input.name = name;
+      input.value = (view.args && view.args[name]) || '';
+      wrap.setAttribute('for', id);
+      wrap.appendChild(input);
+      form.appendChild(wrap);
+    });
+
+    var apply = el('button', 'btn', 'Show');
+    apply.type = 'submit';
+    form.appendChild(apply);
+
+    form.onsubmit = function (event) {
+      event.preventDefault();
+      names.forEach(function (name) { screenState.args[name] = $('screen-period-' + name).value; });
+      refreshScreen();
+    };
+
+    show(form, true);
+  }
+
+  var PERIOD_WORDS = { date: 'Day', from: 'From', to: 'To', period: 'Month' };
+
+  /*
+   * ONE BAG OF FIGURES, DRAWN THE WAY THE CLOUD DRAWS IT.
+   *
+   * Numbers become tiles across the top, words a ruled property grid, and every
+   * list or object hanging off the payload its own titled block underneath —
+   * the same three-way split as the cloud's RenderFacts, so a manager who reads
+   * the till on both sees one layout. Every value goes in through textContent.
+   */
+  function renderFacts(doc, into, links, empty) {
+    if (doc === null || doc === undefined || (typeof doc === 'object' && !Array.isArray(doc) && !Object.keys(doc).length)) {
+      into.appendChild(el('p', 'empty', empty || 'Nothing recorded.'));
+      return;
+    }
+
+    if (Array.isArray(doc)) { factList(doc, into, empty); return; }
+
+    var numbers = [];
+    var words = [];
+    var nested = [];
+
+    Object.keys(doc).forEach(function (key) {
+      var value = doc[key];
+
+      /* IDS ARE HOW THINGS ARE FOUND, NOT SOMETHING TO READ. */
+      if (key === 'id' || key === 'branchId' || /_id$/.test(key)) { return; }
+
+      if (value !== null && typeof value === 'object') { nested.push(key); }
+      else if (typeof value === 'number' && !/^(is|has)_/.test(key)) { numbers.push(key); }
+      else { words.push(key); }
+    });
+
+    if (numbers.length) {
+      var tiles = el('div', 'tiles tiles-figures');
+      numbers.forEach(function (key) { tiles.appendChild(figureTile(doc[key], heading(key), links[key])); });
+      into.appendChild(tiles);
+    }
+
+    if (words.length) {
+      var dl = el('dl', 'facts');
+      words.forEach(function (key) {
+        var row = el('div', 'fact');
+        row.appendChild(el('dt', null, heading(key)));
+        row.appendChild(el('dd', null, cellText(doc[key])));
+        dl.appendChild(row);
+      });
+      into.appendChild(dl);
+    }
+
+    nested.forEach(function (key) {
+      var value = doc[key];
+      var block = el('section', 'facts-block');
+      block.appendChild(el('h3', null, heading(key) + (Array.isArray(value) ? ' (' + value.length + ')' : '')));
+      renderFacts(value, block, {}, 'Nothing recorded.');
+      into.appendChild(block);
+    });
+  }
+
+  function factList(rows, into, empty) {
+    if (!rows.length) { into.appendChild(el('p', 'empty', empty || 'Nothing recorded.')); return; }
+
+    if (rows[0] !== null && typeof rows[0] === 'object') {
+      /* A ROW THAT CARRIES ITS OWN LIST — a morbidity chapter and its codes —
+         is a titled block with its own table, not a cell of JSON. Its words
+         make the title; its list is drawn under it. */
+      var nests = rows.some(function (row) {
+        return Object.keys(row).some(function (key) { return row[key] !== null && typeof row[key] === 'object'; });
+      });
+
+      if (!nests) {
+        into.appendChild(grid(rows, null, false, null));
+        return;
+      }
+
+      rows.forEach(function (row) {
+        var block = el('section', 'facts-block');
+        var title = [];
+        var inner = {};
+
+        Object.keys(row).forEach(function (key) {
+          var value = row[key];
+          if (value !== null && typeof value === 'object') { inner[key] = value; }
+          else if (key !== 'id' && !/_id$/.test(key) && value !== null && value !== '') {
+            title.push(typeof value === 'number' ? value.toLocaleString() + ' ' + heading(key).toLowerCase() : String(value));
+          }
+        });
+
+        block.appendChild(el('h4', null, title.join(' · ')));
+        Object.keys(inner).forEach(function (key) { factList(Array.isArray(inner[key]) ? inner[key] : [inner[key]], block); });
+        into.appendChild(block);
+      });
+
+      return;
+    }
+
+    into.appendChild(el('p', null, rows.map(cellText).join(', ')));
+  }
+
+  /*
+   * A FIGURE, AND WHERE IT LEADS. A `queue:` link opens that queue on the
+   * Queues tab, which is where the node keeps the people behind the number.
+   */
+  function figureTile(value, caption, link, tone) {
+    var linked = typeof link === 'string' && link.indexOf('queue:') === 0;
+    var tile = el(linked ? 'button' : 'div', 'tile tile-figure' + (value === 0 ? ' is-idle' : '') + (tone ? ' is-' + tone : ''));
+
+    tile.appendChild(el('span', 'n', typeof value === 'number' ? value.toLocaleString() : cellText(value)));
+    tile.appendChild(el('span', 'q', caption));
+
+    if (linked) {
+      tile.type = 'button';
+      tile.addEventListener('click', function () {
+        state.queue = link.slice('queue:'.length);
+        state.shown = PAGE;
+        goTo('queues');
+      });
+    }
+
+    return tile;
+  }
+
+  /*
+   * THE DASHBOARD, IN THE CLOUD'S READING ORDER.
+   *
+   * Today, then who is waiting, then what needs attention, then the month,
+   * then this till — each drawn only when the payload carries it, because the
+   * payload is already shaped by role on the server. Anything not claimed here
+   * still appears underneath, generically, so a panel added later shows up
+   * rather than vanishing.
+   */
+  var LIVE_STATES = ['registered', 'waiting_triage', 'waiting_doctor', 'in_consultation',
+    'waiting_lab', 'lab_done', 'waiting_payment', 'waiting_pharmacy'];
+
+  function renderDashboard(doc, into) {
+    var claimed = ['date', 'roles', 'shiftNow', 'today', 'patientsSeen', 'queues', 'staffOnShift',
+      'month', 'debt', 'lowStock', 'shift', 'topMedicines', 'openShifts'];
+    var today = doc.today || {};
+    var queues = doc.queues || {};
+    var debt = doc.debt || {};
+    var month = doc.month || {};
+    var shift = doc.shift || {};
+
+    var stamp = [];
+    if (doc.date) { stamp.push(doc.date); }
+    if (doc.shiftNow && doc.shiftNow.type) { stamp.push(heading(doc.shiftNow.type) + ' shift'); }
+    if (doc.roles && doc.roles.length) { stamp.push(doc.roles.map(heading).join(', ')); }
+    if (stamp.length) { into.appendChild(el('p', 'screen-about', stamp.join(' · '))); }
+
+    function block(title, tiles) {
+      tiles = tiles.filter(Boolean);
+      if (!tiles.length) { return null; }
+      var section = el('section', 'facts-block');
+      section.appendChild(el('h3', null, title));
+      var box = el('div', 'tiles tiles-figures');
+      tiles.forEach(function (tile) { box.appendChild(tile); });
+      section.appendChild(box);
+      into.appendChild(section);
+      return section;
+    }
+
+    function has(value) { return typeof value === 'number'; }
+
+    var live = LIVE_STATES.filter(function (s) { return has(queues[s]); });
+    var waiting = live.length ? live.reduce(function (sum, s) { return sum + queues[s]; }, 0) : null;
+
+    block('Today', [
+      has(today.total) ? figureTile(today.total, 'Taken today') : null,
+      has(doc.patientsSeen) ? figureTile(doc.patientsSeen, 'Patients seen') : null,
+      waiting !== null ? figureTile(waiting, 'Waiting now') : null,
+      has(doc.staffOnShift) ? figureTile(doc.staffOnShift, 'Staff signed in') : null
+    ]);
+
+    block('Waiting', live.map(function (s) { return figureTile(queues[s], label(s), 'queue:' + s); }));
+
+    if (has(debt.total)) {
+      block('Needs attention', [
+        figureTile(debt.total, 'Outstanding', null, debt.total > 0 ? 'due' : null),
+        has(debt.bills) ? figureTile(debt.bills, debt.bills === 1 ? 'Unpaid bill' : 'Unpaid bills') : null,
+        has(doc.lowStock) ? figureTile(doc.lowStock, 'Medicines running out', null, doc.lowStock > 0 ? 'due' : null) : null
+      ]);
+    }
+
+    if (Object.keys(month).length) {
+      var monthBlock = block('This month', [
+        has(month.revenue) ? figureTile(month.revenue, 'Revenue') : null,
+        has(month.expenses) ? figureTile(month.expenses, 'Expenses') : null,
+        has(month.profit) ? figureTile(month.profit, 'Profit') : null,
+        has(month.medicineMargin) ? figureTile(month.medicineMargin, 'Medicine margin') : null
+      ]);
+      if (monthBlock && month.byCategory) { monthBlock.appendChild(bars(month.byCategory)); }
+    }
+
+    if (Object.keys(shift).length) {
+      block('This till', [
+        has(shift.cash) ? figureTile(shift.cash, 'Cash taken') : null,
+        has(shift.paidOut) ? figureTile(shift.paidOut, 'Paid out') : null,
+        shift.summary && has(shift.summary.total) ? figureTile(shift.summary.total, 'Billed') : null
+      ]);
+    }
+
+    [['topMedicines', 'Best selling medicines'], ['openShifts', 'Tills open now']].forEach(function (pair) {
+      var rows = doc[pair[0]];
+      if (!rows || !rows.length) { return; }
+      var section = el('section', 'facts-block');
+      section.appendChild(el('h3', null, pair[1] + ' (' + rows.length + ')'));
+      factList(rows, section);
+      into.appendChild(section);
+    });
+
+    var rest = {};
+    Object.keys(doc).forEach(function (key) {
+      if (claimed.indexOf(key) < 0) { rest[key] = doc[key]; }
+    });
+    if (Object.keys(rest).length) { renderFacts(rest, into, {}, ''); }
+
+    if (!into.querySelector('.facts-block, .tiles, .facts')) {
+      into.appendChild(el('p', 'empty', 'Nothing to show for today yet.'));
+    }
+  }
+
+  /* A split as bars, proportional to the largest value: which line earned most. */
+  function bars(values) {
+    var rows = Object.keys(values).map(function (key) { return [key, Number(values[key]) || 0]; })
+      .sort(function (a, b) { return b[1] - a[1]; });
+    var top = rows.reduce(function (max, row) { return Math.max(max, row[1]); }, 0);
+    var box = el('div', 'bars');
+
+    rows.forEach(function (row) {
+      var line = el('div', 'bar-row');
+      var track = el('span', 'bar-track');
+      var fill = el('span', 'bar-fill');
+
+      fill.style.width = top > 0 ? Math.round((row[1] / top) * 100) + '%' : '0%';
+      track.appendChild(fill);
+      line.appendChild(el('span', 'bar-label', heading(row[0])));
+      line.appendChild(track);
+      line.appendChild(el('span', 'bar-value', row[1].toLocaleString()));
+      box.appendChild(line);
+    });
+
+    return box;
   }
 
   /*
@@ -1405,7 +1836,12 @@
   function heading(column) {
     if (Object.prototype.hasOwnProperty.call(HEADINGS, column)) { return HEADINGS[column]; }
 
-    var words = String(column).replace(/_/g, ' ').trim();
+    /* The cloud's figures come in both spellings: `waiting_triage` from a
+       column, `patientsSeen` from a service. Both read as words. */
+    var words = String(column)
+      .replace(/([a-z0-9])([A-Z])(?=[a-z])/g, function (m, before, upper) { return before + ' ' + upper.toLowerCase(); })
+      .replace(/_/g, ' ')
+      .trim();
     return words.charAt(0).toUpperCase() + words.slice(1);
   }
 

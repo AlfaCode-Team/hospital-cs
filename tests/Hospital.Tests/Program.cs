@@ -34,6 +34,7 @@ CloudAddressTests.Register(registry);
 AuditTests.Register(registry);
 ConsultationFeeTests.Register(registry);
 ListQueryTests.Register(registry);
+FactsTests.Register(registry);
 
 var filter = args.Length == 0 ? null : string.Join(" ", args);
 

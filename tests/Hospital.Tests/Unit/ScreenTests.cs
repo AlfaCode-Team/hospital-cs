@@ -166,6 +166,36 @@ public static class ScreenTests
             }
         });
 
+        tests.Add("screens", "a section is a person's own only where they write, or it is everybody's", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            var service = await ServiceAsync(fixture);
+
+            static Dictionary<string, bool> Own(NavView nav) =>
+                nav.Sections.ToDictionary(section => section.Id, section => section.Own, StringComparer.Ordinal);
+
+            var cashier = Own(await service.NavAsync(As(Role.Cashier)));
+            var nurse = Own(await service.NavAsync(As(Role.Nurse)));
+            var owner = Own(await service.NavAsync(Owner));
+
+            // The cashier's work is billing; the ward is somebody else's.
+            Assert.True(cashier["billing"], "Billing is not a cashier's own section.");
+            Assert.True(cashier.TryGetValue("ward", out var ward) && !ward,
+                "the ward was offered to a cashier as their own work.");
+
+            // Overview and Messages are everybody's.
+            Assert.True(cashier["messages"] && nurse["messages"], "Messages is not everybody's.");
+
+            // "My till" has no module, so it must not make Billing a nurse's.
+            Assert.True(!nurse.TryGetValue("billing", out var billing) || !billing,
+                "Billing became a nurse's own section because of the till.");
+            Assert.True(nurse["ward"], "the ward is not a nurse's own section.");
+
+            // An owner writes everywhere, so nothing is set aside.
+            Assert.True(owner.Values.All(own => own), "an owner had a section set aside as view only.");
+        });
+
         tests.Add("screens", "a hidden section is off the menu, and its screens still open", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();

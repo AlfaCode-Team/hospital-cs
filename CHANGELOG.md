@@ -18,6 +18,21 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **The twelve screens of figures work on the branch node.** Dashboard,
+  Reports, Queues, Screening, Today's sales, My till, Sync, Morbidity,
+  Maternity figures, Fridge, Mobile money reconciliation and DHIS2 connection
+  used to answer "'…' is a screen this node knows but cannot read: it has no
+  query spec", because the cloud computes them in its services rather than
+  declaring a list. The node now computes each one from its own database, in
+  the cloud's shape and under the same permission gate — the dashboard shaped
+  by role as upstairs (a cashier sees her own takings; a branch-wide role sees
+  the month, debt, queues and staff), today's money split by category, a till's
+  reconciliation and closing deadline, morbidity by ICD-10 chapter. Screens
+  over a period carry Day or From/To boxes that open on today or this month so
+  far, and a queue figure opens that queue on the Queues tab. Days are the
+  hospital's own: a payment at 01:00 counts on that day, not the UTC one.
+  The Reports screen lists the eighteen reports with what each shows; running
+  them stays in the cloud.
 - **The console is a Windows program now, not a browser tab.** The desktop and
   Start-menu icons open *Hospital console* (`HospitalConsole.exe`): its own
   window with the hospital icon in the taskbar and no address bar, around the
@@ -135,8 +150,23 @@ running the release workflow with a version typed into it.
   the declarative write alike — with the shortfall named in the refusal. A
   branch cannot raise a bill, so a visit opened here is never gated.
 
+### Changed
+
+- **The menu shows each person their own work.** A section is in the menu when
+  it is Overview, Messages, or a department the person can work in (create or
+  more). Departments they can only look at are kept behind a "Show other
+  departments" switch at the bottom of the menu, and a "Find a screen" box
+  searches all of them. A cashier now sees 7 sections instead of 16.
+- **A cleaner, modern look.** Rounded cards and tiles with soft shadows, a
+  dark navy menu (or the hospital's own colour scheme), an underlined tab
+  strip, a signed-in user chip with initials and roles, a filled blue primary
+  button, and a redesigned sign-in page. Dark mode and the WCAG AA contrast
+  targets are kept.
+
 ### Fixed
 
+- **"Show cancelled and corrected records" did nothing.** The console sent
+  `voided=true` and the node only understood `voided=1`; it now takes both.
 - **Every sign-in failed with "the cloud answered 500" on a node using the
   default cloud address.** The default was `https://hkm-hsm.com`, and that is
   the *platform's* address - the cloud serves each hospital on its own host,
