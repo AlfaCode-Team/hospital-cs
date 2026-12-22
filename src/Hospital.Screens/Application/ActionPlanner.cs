@@ -229,12 +229,11 @@ public sealed class ActionPlanner
         //                  counted from the end of the shift and not from now.
         //
         // This engine plans one row from one form, so none of the three is a
-        // missing column. They are a till lifecycle, and it is in the cloud.
-        //
-        // WHAT THIS COSTS THE BRANCH, SAID PLAINLY: `bill.pay` IS planned here,
-        // so a branch takes money with no shift_id on it. Those payments
-        // reconcile in the cloud against the cloud's own shift, which is the
-        // same place the shift was opened.
+        // missing column. They are a till lifecycle, and they are refused HERE
+        // because TillKeeper carries them out instead: ScreenService hands the
+        // three to it before the planner is asked. hms_shifts is branch-owned
+        // and pushed up, so the till is the branch's to keep, and a payment
+        // planned here names the cashier's open till (ScreenWriter).
         ["shift.open"] = "which shift a moment belongs to is worked out from the hospital's day and night "
             + "start times, and a night shift keeps the date it started. The cloud opens the till.",
         ["shift.close"] = "closing a till counts the cash against what the shift took, which is a sum over "

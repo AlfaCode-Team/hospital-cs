@@ -632,6 +632,25 @@ public static class ConsoleTests
             return Task.CompletedTask;
         });
 
+        tests.Add("console", "no two functions in the console share a name", () =>
+        {
+            // A SECOND `function field(...)` REPLACED THE FIRST FOR THE WHOLE
+            // CONSOLE: declarations are hoisted and the last one wins, silently.
+            // Every record page then threw "reading 'toLowerCase'" — from the
+            // first commit until the till work found it.
+            var js = Read("ui/console.js");
+            var twice = Regex.Matches(js, @"^  function ([A-Za-z0-9_$]+)\(", RegexOptions.Multiline)
+                .Select(m => m.Groups[1].Value)
+                .GroupBy(name => name, StringComparer.Ordinal)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .ToList();
+
+            Assert.True(twice.Count == 0, "declared more than once: " + string.Join(", ", twice));
+
+            return Task.CompletedTask;
+        });
+
         tests.Add("console", "the hospital picks the colour, the machine picks the brightness", () =>
         {
             var js = Code(Read("ui/console.js"));

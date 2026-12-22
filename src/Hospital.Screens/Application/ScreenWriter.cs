@@ -38,6 +38,9 @@ public sealed class ScreenWriter
     private readonly string _branchId;
     private readonly string _branchCode;
 
+    /// <summary>The till: opening, closing and extending a cashier's shift.</summary>
+    public TillKeeper Till { get; }
+
     public ScreenWriter(
         IDatabasePort db,
         UnitOfWork work,
@@ -45,7 +48,8 @@ public sealed class ScreenWriter
         ActionPlanner planner,
         NumberSequence numbers,
         string branchId,
-        string branchCode)
+        string branchCode,
+        TimeProvider? time = null)
     {
         _db = db;
         _work = work;
@@ -54,6 +58,7 @@ public sealed class ScreenWriter
         _numbers = numbers;
         _branchId = branchId;
         _branchCode = branchCode;
+        Till = new TillKeeper(db, work, audit, branchId, time);
     }
 
     public async Task<string> ExecuteAsync(
@@ -74,6 +79,35 @@ public sealed class ScreenWriter
                 $"'{action.Key}' acts on one record and no id was given.", nameof(id));
         }
 
+        // THE TILL, BEFORE THE TRANSACTION. Money taken names the cashier's open
+        // till, as it does in the cloud; a payment with none is refused here,
+        // with the reason, rather than written where no count can find it.
+        // MONEY AGAINST A BILL FOLLOWS THE CLOUD'S RULES: no overpaying, the
+        // cash handed over covers the amount, and the payment says who took it
+        // and what change was given. Checked before the till, as the cloud does.
+        var paysBill = string.Equals(plan.Table, "hms_payments", StringComparison.Ordinal)
+            && plan.Op == WriteOp.InsertChild
+            && string.Equals(plan.ParentColumn, "bill_id", StringComparison.Ordinal);
+
+        var payment = paysBill
+            ? await BillPayments.CheckAsync(_db, _branchId, id!, values, caller.UserId, cancellationToken)
+                .ConfigureAwait(false)
+            : null;
+
+        var tillColumns = plan.Op is WriteOp.Insert or WriteOp.InsertChild
+            ? await TillColumnsAsync(plan.Table, values, caller, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        if (payment is not null)
+        {
+            foreach (var (column, value) in tillColumns ?? new Dictionary<string, object?>())
+            {
+                payment[column] = value;
+            }
+
+            tillColumns = payment;
+        }
+
         var written = await _work.WriteAsync(
                 caller.UserId,
                 async stamp =>
@@ -86,15 +120,33 @@ public sealed class ScreenWriter
                         await EnsureHereAsync(plan.Table, id!, cancellationToken).ConfigureAwait(false);
                     }
 
-                    return plan.Op switch
+                    var result = plan.Op switch
                     {
-                        WriteOp.Insert => await InsertAsync(plan, null, null, values, stamp, cancellationToken)
+                        WriteOp.Insert => await InsertAsync(plan, null, null, values, stamp, cancellationToken, tillColumns)
                             .ConfigureAwait(false),
                         WriteOp.InsertChild => await InsertAsync(
-                                plan, plan.ParentColumn, id, values, stamp, cancellationToken)
+                                plan, plan.ParentColumn, id, values, stamp, cancellationToken, tillColumns)
                             .ConfigureAwait(false),
                         _ => await ChangeAsync(plan, id!, values, stamp, cancellationToken).ConfigureAwait(false),
                     };
+
+                    // THE BILL'S TOTALS MOVE WITH ITS MONEY, in the same
+                    // transaction: a payment taken or voided recalculates the
+                    // bill it belongs to, the cloud's way.
+                    if (string.Equals(plan.Table, "hms_payments", StringComparison.Ordinal))
+                    {
+                        var billId = paysBill
+                            ? id
+                            : await BillPayments.BillOfAsync(_db, result, cancellationToken).ConfigureAwait(false);
+
+                        if (!string.IsNullOrEmpty(billId))
+                        {
+                            await BillPayments.RecalculateAsync(_db, _branchId, billId, stamp, cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+                    }
+
+                    return result;
                 },
                 cancellationToken)
             .ConfigureAwait(false);
@@ -119,7 +171,8 @@ public sealed class ScreenWriter
         string? parentId,
         IReadOnlyDictionary<string, object?> values,
         WriteStamp stamp,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? tillColumns = null)
     {
         var id = UnitOfWork.NewId();
         var row = new Dictionary<string, object?>(StringComparer.Ordinal) { ["id"] = id };
@@ -171,6 +224,18 @@ public sealed class ScreenWriter
                     .ConfigureAwait(false),
                 _ => Resolve(value, stamp, values),
             };
+        }
+
+        // A value the plan itself set is kept; the till only fills what is empty.
+        if (tillColumns is not null)
+        {
+            foreach (var (column, value) in tillColumns)
+            {
+                if (!row.TryGetValue(column, out var already) || already is null or string { Length: 0 })
+                {
+                    row[column] = value;
+                }
+            }
         }
 
         var columns = row.Keys.ToList();
@@ -243,6 +308,70 @@ public sealed class ScreenWriter
     /// by pasting its id, and the order would reach the cloud attached to a
     /// patient this branch never saw.
     /// </remarks>
+    /// <summary>
+    /// The till columns an insert into this table carries, the cloud's way.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A PAYMENT MUST NAME AN OPEN TILL: the cloud's BillingService refuses
+    /// "Open your shift before taking any money", and so does this node.
+    /// </para>
+    /// <para>
+    /// A bill, a held cart and a mobile-money collection name the till when
+    /// there is one and are not refused without it — in the cloud those are
+    /// raised by clinical staff as often as by a cashier.
+    /// </para>
+    /// <para>
+    /// An expense comes out of the drawer only when "Paid out of my till" is
+    /// ticked, and then it needs a till to come out of.
+    /// </para>
+    /// </remarks>
+    private async Task<IReadOnlyDictionary<string, object?>?> TillColumnsAsync(
+        string table,
+        IReadOnlyDictionary<string, object?> values,
+        Caller caller,
+        CancellationToken cancellationToken)
+    {
+        switch (table)
+        {
+            case "hms_payments":
+                return new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["shift_id"] = await Till.RequireOpenAsync(caller.UserId, "taking any money", cancellationToken)
+                        .ConfigureAwait(false),
+                };
+
+            case "hms_bills" or "hms_pos_carts" or "hms_momo_transactions":
+                var open = await Till.OpenShiftIdAsync(caller.UserId, cancellationToken).ConfigureAwait(false);
+
+                return open is null
+                    ? null
+                    : new Dictionary<string, object?>(StringComparer.Ordinal) { ["shift_id"] = open };
+
+            case "hms_expenses" when Ticked(values, "paid_from_shift"):
+                return new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["paid_from_shift_id"] = await Till
+                        .RequireOpenAsync(caller.UserId, "paying an expense out of the drawer", cancellationToken)
+                        .ConfigureAwait(false),
+                };
+
+            default:
+                return null;
+        }
+    }
+
+    private static bool Ticked(IReadOnlyDictionary<string, object?> values, string name) =>
+        values.TryGetValue(name, out var value) && value switch
+        {
+            null => false,
+            bool flag => flag,
+            long whole => whole != 0,
+            int small => small != 0,
+            string text => text is "1" or "true" or "on" or "yes",
+            _ => false,
+        };
+
     private async Task<object?> CopyAsync(
         Copy copy,
         string? parentColumn,

@@ -1341,6 +1341,21 @@
       });
   }
 
+  /* MY TILL OFFERS WHAT CAN BE DONE NOW: "Open my till" while none is open,
+     "Close my till" while one is. Both at once asked the cashier to know
+     which state the till was in, which is the thing the screen is for. */
+  function tillOffers(view) {
+    if (view.screen !== 'till' || !view.facts) { return view.actions; }
+
+    var open = !!view.facts.reconciliation;
+
+    return (view.actions || []).filter(function (offer) {
+      if (offer.key === 'shift.open') { return !open; }
+      if (offer.key === 'shift.close') { return open; }
+      return true;
+    });
+  }
+
   function renderScreen(view) {
     screenState.label = view.label || screenState.id;
     $('screen-title').textContent = screenState.label;
@@ -1349,7 +1364,7 @@
     about.textContent = view.about || '';
     show(about, !!view.about);
 
-    renderOffers($('screen-actions'), view.actions, null, refreshScreen);
+    renderOffers($('screen-actions'), tillOffers(view), null, refreshScreen);
 
     /* A SCREEN OF FIGURES HAS NOTHING TO SEARCH AND NOTHING TO VOID. Leaving
        the box up over a till total invites a search that can only ever answer
@@ -1463,7 +1478,7 @@
       var value = doc[key];
 
       /* IDS ARE HOW THINGS ARE FOUND, NOT SOMETHING TO READ. */
-      if (key === 'id' || key === 'branchId' || /_id$/.test(key)) { return; }
+      if (key === 'id' || key === 'branchId' || key === 'shiftId' || /_id$/.test(key)) { return; }
 
       if (value !== null && typeof value === 'object') { nested.push(key); }
       else if (typeof value === 'number' && !/^(is|has)_/.test(key)) { numbers.push(key); }
@@ -4014,13 +4029,13 @@
       $('printer-title').textContent = printer ? 'Change ' + printer.name : 'Add a printer';
 
       var fields = {
-        name: field(body, 'Name', 'text', editing.name || '',
+        name: boxField(body, 'Name', 'text', editing.name || '',
           'What staff call it — "Front desk thermal".'),
         role: choice(body, 'Used for', options.roles, editing.role || 'receipt',
           'Receipts and slips go to a receipt printer; lab sheets and reports to a report printer.'),
         transport: choice(body, 'Reached by', options.transports, editing.transport || 'tcp',
           'A networked printer is the one to prefer: no driver on any workstation.'),
-        address: field(body, 'Address', 'text', editing.address || '', ''),
+        address: boxField(body, 'Address', 'text', editing.address || '', ''),
         paper: choice(body, 'Paper', options.papers, editing.paper || 'roll80',
           'The width the document is laid out for. Get this wrong and every line wraps.'),
         /* A NEW PRINTER IS THE DEFAULT, because the commonest case by far is a
@@ -4108,7 +4123,10 @@
    * set of field classes for one screen is how a console ends up looking like
    * two consoles.
    */
-  function field(parent, name, type, value, hint) {
+  /* NOT `field`: that name is the column helper near the grid, and a second
+     function declaration of it here replaced that one for the whole console,
+     so every record page threw "reading 'toLowerCase'" before it drew. */
+  function boxField(parent, name, type, value, hint) {
     var wrap = el('div', 'field');
 
     var input = el('input');

@@ -155,10 +155,28 @@ public sealed partial class FactsReader
         // a till reads as a till that took nothing.
         if (shift is null)
         {
-            return Plain(new Dictionary<string, object?>(StringComparer.Ordinal)
+            var answer = new Dictionary<string, object?>(StringComparer.Ordinal)
             {
                 ["till"] = "No till is open for you.",
-            });
+            };
+
+            // THE COUNT JUST MADE STAYS ON SCREEN. "Close my till" says the
+            // reconciliation is on this screen, and with the till closed this is
+            // where it is: the caller's most recent closed till, as counted.
+            var last = await RowsAsync(
+                "SELECT shift_type, business_date, opened_at, closed_at, opening_float,"
+                + " expected_cash, counted_cash, difference, close_note"
+                + " FROM hms_shifts WHERE user_id = :user AND closed_at IS NOT NULL AND is_voided = 0"
+                + " AND branch_id = :branch ORDER BY closed_at DESC, rev DESC LIMIT 1",
+                Bind(("user", caller.UserId ?? "")),
+                cancellationToken).ConfigureAwait(false);
+
+            if (last.Count > 0)
+            {
+                answer["lastClosed"] = last[0];
+            }
+
+            return Plain(answer);
         }
 
         var id = Convert.ToString(shift["id"], CultureInfo.InvariantCulture) ?? "";

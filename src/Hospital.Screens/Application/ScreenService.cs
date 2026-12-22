@@ -576,6 +576,26 @@ public sealed class ScreenService : IScreenService
         // its body, let alone reach the planner.
         Require(permit, spec.Module, spec.Level ?? "create");
 
+        // THE TILL IS NOT ONE ROW FROM ONE FORM. Opening works out the shift
+        // from the hospital's clock settings, closing sums what the shift took,
+        // and extending moves a deadline; TillKeeper does all three, the cloud's way.
+        if (TillKeeper.Handles(request.Action))
+        {
+            var tillValues = Plain(request.Values);
+            var tillErrors = FieldCheck.Check(spec, tillValues, Array.Empty<string>());
+
+            if (tillErrors.Count > 0)
+            {
+                throw new ScreenValidationException(tillErrors);
+            }
+
+            var shiftId = await _writer.Till
+                .RunAsync(request.Action, request.Id, tillValues, caller, cancellationToken)
+                .ConfigureAwait(false);
+
+            return new WriteResult(shiftId, spec.Success ?? "Done.");
+        }
+
         if (!_planner.Supports(request.Action, out var why))
         {
             throw new NotSupportedException(why);
@@ -780,7 +800,8 @@ public sealed class ScreenService : IScreenService
                 continue;
             }
 
-            var supported = _planner.Supports(key, out var why);
+            string? why = null;
+            var supported = TillKeeper.Handles(key) || _planner.Supports(key, out why);
 
             offers.Add(new ActionOffer(key, action.Title, action.Submit, action.Method, supported, why));
         }

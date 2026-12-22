@@ -18,6 +18,24 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **The till works on the branch node: My till and Today's sales.** A cashier
+  opens their till on the node ("Open my till", with the opening float),
+  takes money, and closes it by counting the drawer; My till shows the
+  deadline, what was taken and the expected cash, and after closing it shows
+  the count and the difference. Today's sales shows the open till's sales.
+  The shift type and business date come from the hospital's day and night
+  start times, and a night till opened after midnight keeps the date the night
+  began, as in the cloud. An administrator can let a till stay open longer.
+  A till closed over or short tells the administrators. Tills are pushed up
+  to the cloud like every branch record. Until now the node refused all three
+  till actions, and a till opened in the cloud never reached the branch, so
+  both screens could only say that no till was open.
+- **Taking a payment follows the cloud's rules.** It needs an open till ("Open
+  your till before taking any money"), cannot be more than the bill still
+  owes, and the cash handed over must cover it. The payment records who took
+  it, the till, and the change given, and an expense ticked "Paid out of my
+  till" comes off the drawer.
+
 - **The twelve screens of figures work on the branch node.** Dashboard,
   Reports, Queues, Screening, Today's sales, My till, Sync, Morbidity,
   Maternity figures, Fridge, Mobile money reconciliation and DHIS2 connection
@@ -165,6 +183,14 @@ running the release workflow with a version typed into it.
 
 ### Fixed
 
+- **Every record page crashed** with "Cannot read properties of undefined
+  (reading 'toLowerCase')". Two functions in the console were both called
+  `field`, and the second replaced the first everywhere; opening a bill, a
+  patient or any other record failed. A test now refuses two functions of
+  the same name.
+- **A bill paid at the branch kept its old balance.** Taking or voiding a
+  payment now recalculates the bill's total, paid, balance and status, in
+  the same transaction, as the cloud does.
 - **"Show cancelled and corrected records" did nothing.** The console sent
   `voided=true` and the node only understood `voided=1`; it now takes both.
 - **Every sign-in failed with "the cloud answered 500" on a node using the
