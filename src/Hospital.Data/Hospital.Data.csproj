@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
 
     <!--
       PINNED PAST AN ADVISORY, NOT INHERITED.
@@ -33,7 +33,7 @@
       Re-check this when bumping Microsoft.Data.Sqlite: the right answer is for
       the parent to ask for a patched version on its own, and this line to go.
     -->
-    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
 
     <PackageReference Include="AlfacodeTeam.ServicePlatform.Kernel" Version="$(HkmVersion)" />
   </ItemGroup>
