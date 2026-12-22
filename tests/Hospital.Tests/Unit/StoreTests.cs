@@ -220,6 +220,47 @@ public static class StoreTests
             Assert.Equal(0, created, "Adding a column counted as creating the schema.");
         });
 
+        tests.Add("store", "a column whose comment contains a comma is still added", async () =>
+        {
+            await using var fixture = await Fixture.CreateAsync();
+
+            // THE COMMA IS THE WHOLE POINT OF THIS TEST. The column pass split
+            // a CREATE TABLE on top-level commas and only then threw the `--`
+            // lines away, so a comma inside a comment cut the comment in half
+            // and the half carrying the column that followed began with prose
+            // instead of a quoted name. The column was discarded in silence.
+            //
+            // THREE REAL COLUMNS WERE BEING LOST THIS WAY — hms_visits
+            // .consultation_service_id, hms_users.email and
+            // hms_shifts.extended_until — every one of them on nodes already
+            // installed in a clinic, which is precisely the failure this pass
+            // exists to prevent. The comments in the embedded schema are
+            // paragraphs of English; the next one will contain a comma too.
+            foreach (var (table, column) in new[]
+            {
+                ("hms_visits", "consultation_service_id"),
+                ("hms_shifts", "extended_until"),
+            })
+            {
+                await fixture.Database.ExecuteAsync(
+                    $"ALTER TABLE \"{table}\" DROP COLUMN \"{column}\"");
+
+                Assert.False(
+                    await HasColumnAsync(fixture, table, column),
+                    $"The arrangement failed: {table}.{column} is still there.");
+            }
+
+            await LocalStore.EnsureSchemaAsync(fixture.Database);
+
+            Assert.True(
+                await HasColumnAsync(fixture, "hms_visits", "consultation_service_id"),
+                "The column the cloud gates the doctor on never reached an installed node.");
+
+            Assert.True(
+                await HasColumnAsync(fixture, "hms_shifts", "extended_until"),
+                "A column whose comment contains a comma was dropped by the upgrade pass.");
+        });
+
         tests.Add("store", "the column pass leaves existing data and extra columns alone", async () =>
         {
             await using var fixture = await Fixture.CreateAsync();

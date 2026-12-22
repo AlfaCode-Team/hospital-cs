@@ -317,12 +317,97 @@ public static class LocalStore
         return added.Count;
     }
 
+    /// <summary>
+    /// The same SQL with its <c>--</c> comments removed.
+    /// </summary>
+    /// <remarks>
+    /// THE NEWLINE IS KEPT so the remaining declarations stay on their own
+    /// lines; only the commented tail of each goes. A comment that is the whole
+    /// line leaves an empty one behind, which costs nothing and is far easier to
+    /// read in a failure than a body joined into one paragraph.
+    /// </remarks>
+    private static string WithoutComments(string sql)
+    {
+        var clean = new System.Text.StringBuilder(sql.Length);
+        var quote = '\0';
+        var commented = false;
+
+        for (var index = 0; index < sql.Length; index++)
+        {
+            var character = sql[index];
+
+            if (character == '\n')
+            {
+                commented = false;
+                clean.Append(character);
+
+                continue;
+            }
+
+            if (commented)
+            {
+                continue;
+            }
+
+            if (quote != '\0')
+            {
+                if (character == quote)
+                {
+                    quote = '\0';
+                }
+
+                clean.Append(character);
+
+                continue;
+            }
+
+            if (character is '"' or '\'')
+            {
+                quote = character;
+                clean.Append(character);
+
+                continue;
+            }
+
+            if (character == '-' && index + 1 < sql.Length && sql[index + 1] == '-')
+            {
+                commented = true;
+
+                continue;
+            }
+
+            clean.Append(character);
+        }
+
+        return clean.ToString();
+    }
+
     /// <summary>The columns a CREATE TABLE statement declares, in order.</summary>
     /// <remarks>
+    /// <para>
     /// SPLIT ON TOP-LEVEL COMMAS, not on lines. One column per line is how the
     /// embedded file is written today, but a statement lifted from a tenant that
     /// has taken an ALTER puts several on one line, and a parser that assumed
     /// lines would silently see one column where there were four.
+    /// </para>
+    /// <para>
+    /// COMMENTS COME OFF BEFORE THE SPLIT, AND THAT IS NOT TIDINESS. A comma
+    /// inside a <c>--</c> comment was a top-level comma to this parser: it cut
+    /// the comment in half, and the half carrying the column that followed began
+    /// with prose rather than a quoted name, so the column was discarded without
+    /// a word. The symptom is the exact failure this whole pass exists to
+    /// prevent — a column that reaches new installations only, while every node
+    /// already in a clinic keeps the old table for ever. It was found by a test
+    /// written for a column whose comment happened to contain a comma, which is
+    /// to say it was found by luck; the comments in the embedded schema are
+    /// paragraphs of English and the next one will contain one too.
+    /// </para>
+    /// <para>
+    /// QUOTES ARE TRACKED WHILE DOING IT, because stripping to end-of-line on
+    /// any <c>--</c> would mangle a default such as <c>'a--b'</c>, and the same
+    /// state is what keeps a comma inside a string literal from splitting a
+    /// column in half.
+    /// </para>
     /// </remarks>
     private static IReadOnlyList<(string Column, string Definition)> ColumnsIn(string sql)
     {
@@ -334,7 +419,7 @@ public static class LocalStore
             return [];
         }
 
-        var body = sql[(open + 1)..close];
+        var body = WithoutComments(sql[(open + 1)..close]);
         var columns = new List<(string, string)>();
         var piece = new System.Text.StringBuilder();
         var depth = 0;
@@ -375,10 +460,32 @@ public static class LocalStore
             }
         }
 
+        var quote = '\0';
+
         foreach (var character in body)
         {
+            // INSIDE A QUOTED NAME OR A STRING DEFAULT NOTHING IS PUNCTUATION.
+            // A bracket there would move the depth and a comma would end the
+            // column, both of which cut a declaration in half.
+            if (quote != '\0')
+            {
+                if (character == quote)
+                {
+                    quote = '\0';
+                }
+
+                piece.Append(character);
+
+                continue;
+            }
+
             switch (character)
             {
+                case '"':
+                case '\'':
+                    quote = character;
+
+                    break;
                 case '(':
                     depth++;
 

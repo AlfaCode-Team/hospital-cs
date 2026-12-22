@@ -204,6 +204,17 @@ running the release workflow with a version typed into it.
   node now asks the cloud's `/ping` which hospital the address belongs to; when
   the answer is none, it says the address is the platform's and gives the shape
   of the right one, instead of "check this machine's connection".
+- **The schema upgrade pass silently dropped a column whose comment contained a
+  comma.** It split each `CREATE TABLE` on top-level commas and only then
+  discarded the `--` lines, so a comma inside a comment cut the comment in two
+  and the half carrying the column that followed began with prose instead of a
+  quoted name. The column was skipped without a word — on nodes already
+  installed in a clinic, which is exactly the failure the pass exists to
+  prevent. Three real columns were being lost this way:
+  `hms_visits.consultation_service_id` (the one the cloud gates the doctor on),
+  `hms_users.email` and `hms_shifts.extended_until`. Comments now come off
+  before the split, with quoting tracked so a `--` or a comma inside a string
+  default is left alone.
 - **The Windows installer failed on every machine with error 1722** ("There is a
   problem with this Windows Installer package") and rolled itself back. Four
   separate faults, each enough on its own:
