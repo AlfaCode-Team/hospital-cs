@@ -324,7 +324,7 @@ jobs:
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
 
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           # NAMED EXPLICITLY, because this no longer only runs on a tag. Left
           # out, the action falls back to github.ref - which on a dispatched or
