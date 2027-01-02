@@ -307,12 +307,21 @@ public static class SetupTests
                 unknown.Message.Contains("name", StringComparison.Ordinal),
                 "A 404 should point at the hostname, not at the key: " + unknown.Message);
 
+            // A BARE NAME IS AN ADDRESS NOW - https:// and the port are optional -
+            // and the screen is told the full form that answered, to save.
+            var bare = await Probe(file, HttpStatusCode.OK, """{"rows":[],"through":0}""")
+                .ProbeAsync("redsea.hkm-hsm.com", "a-branch-key").ConfigureAwait(false);
+
+            Assert.True(bare.KeyAccepted, bare.Message);
+            Assert.Equal("https://redsea.hkm-hsm.com", bare.PeerUrl);
+
             // AND A URL THAT IS NOT ONE NEVER LEAVES THE PROCESS.
-            var nonsense = await Probe(file, HttpStatusCode.OK, "{}")
-                .ProbeAsync("hkm-hsm.com", "a-branch-key").ConfigureAwait(false);
+            var nonsense = await new SetupService(file, problems: () => [], handler: () => new Fake(request =>
+                    throw new InvalidOperationException("Something that is not an address was sent: " + request.RequestUri)))
+                .ProbeAsync("not an address", "a-branch-key").ConfigureAwait(false);
 
             Assert.False(nonsense.Reached);
-            Assert.True(nonsense.Message.Contains("https://", StringComparison.Ordinal), nonsense.Message);
+            Assert.True(nonsense.Message.Contains("optional", StringComparison.Ordinal), nonsense.Message);
         });
 
         /*
@@ -405,6 +414,113 @@ public static class SetupTests
             Assert.True(
                 list.Message.Contains("administrator", StringComparison.OrdinalIgnoreCase),
                 "A permission refusal reads as a sign-in failure: " + list.Message);
+        });
+
+        /*
+         * THE CLOUD ADDRESS NEEDS NO https:// AND NO PORT. On a hospital's own
+         * network it is typed as a bare name; https is tried and then http, and
+         * the one that answered is what the screen shows and saves.
+         */
+        tests.Add("setup", "a bare cloud address is tried over https, then http, and the one that answered is kept", async () =>
+        {
+            using var scope = new Restore();
+            var asked = new List<string>();
+
+            var setup = new SetupService(
+                Path.Combine(scope.Directory, ".env"),
+                problems: () => [],
+                handler: () => new Fake(request =>
+                {
+                    asked.Add(request.RequestUri!.Scheme + " " + request.RequestUri.AbsolutePath);
+
+                    // Nothing listens for https on a development box's :8411.
+                    if (request.RequestUri.Scheme == "https")
+                    {
+                        throw new HttpRequestException("The SSL connection could not be established.");
+                    }
+
+                    return request.RequestUri.AbsolutePath switch
+                    {
+                        "/ping" => (HttpStatusCode.OK, """{"tenant":"t-1"}"""),
+                        "/api/hms/auth/login" => (HttpStatusCode.OK, """{"token":"a-session-token"}"""),
+                        _ => (HttpStatusCode.OK, """[{"id":"7b0a4e3c-1d2f-4a55-9c88-0f1e2d3c4b5a","code":"RS1","name":"Red Sea"}]"""),
+                    };
+                }));
+
+            var list = await setup
+                .BranchesAsync("redsea.hms.local:8411", "owner", "a-password")
+                .ConfigureAwait(false);
+
+            Assert.True(list.Reached, list.Message);
+            Assert.Equal(1, list.Branches.Count, list.Message);
+            Assert.Equal("http://redsea.hms.local:8411", list.PeerUrl);
+
+            // THE PASSWORD WENT OVER http ONLY BECAUSE https NEVER ANSWERED:
+            // the scheme is settled on /ping, before any credential is sent.
+            Assert.Equal(
+                "https /ping|http /ping|http /api/hms/auth/login|http /api/hms/admin/branches",
+                string.Join("|", asked));
+        });
+
+        tests.Add("setup", "saving a bare cloud address stores the scheme that answered", async () =>
+        {
+            using var scope = new Restore();
+            var file = Path.Combine(scope.Directory, ".env");
+
+            var saved = await new SetupService(file, problems: () => [], handler: () => new Fake(request =>
+                    request.RequestUri!.AbsolutePath == "/ping"
+                        ? (HttpStatusCode.OK, """{"tenant":"t-1"}""")
+                        : throw new InvalidOperationException("Save asked the cloud for more than /ping.")))
+                .SaveAsync(new SetupForm
+                {
+                    BranchId = "7b0a4e3c-1d2f-4a55-9c88-0f1e2d3c4b5a",
+                    BranchCode = "RS1",
+                    PeerUrl = " redsea.hkm-hsm.com/ ",
+                })
+                .ConfigureAwait(false);
+
+            Assert.True(saved.Written, string.Join(" | ", saved.Problems));
+            Assert.Equal("https://redsea.hkm-hsm.com", Values(file)["HMS_SYNC_PEER_URL"]);
+        });
+
+        tests.Add("setup", "saving an address that names its scheme tidies it and asks nobody", async () =>
+        {
+            using var scope = new Restore();
+            var file = Path.Combine(scope.Directory, ".env");
+
+            var saved = await new SetupService(file, problems: () => [], handler: () => new Fake(request =>
+                    throw new InvalidOperationException("An address with a scheme was probed: " + request.RequestUri)))
+                .SaveAsync(new SetupForm
+                {
+                    BranchId = "7b0a4e3c-1d2f-4a55-9c88-0f1e2d3c4b5a",
+                    BranchCode = "RS1",
+
+                    // Copied from the browser: the scheme's own port and the
+                    // console's page both go, because the node appends /api/hms/….
+                    PeerUrl = "https://redsea.hkm-hsm.com:443/app",
+                })
+                .ConfigureAwait(false);
+
+            Assert.True(saved.Written, string.Join(" | ", saved.Problems));
+            Assert.Equal("https://redsea.hkm-hsm.com", Values(file)["HMS_SYNC_PEER_URL"]);
+        });
+
+        tests.Add("setup", "an address that is not one says the scheme and the port are optional", async () =>
+        {
+            await Task.CompletedTask;
+
+            using var scope = new Restore();
+
+            var saved = new SetupService(Path.Combine(scope.Directory, ".env"), problems: () => []).Save(new SetupForm
+            {
+                BranchId = "7b0a4e3c-1d2f-4a55-9c88-0f1e2d3c4b5a",
+                PeerUrl = "ftp://redsea.hkm-hsm.com",
+            });
+
+            Assert.False(saved.Written);
+            Assert.True(
+                saved.Problems.Any(problem => problem.Contains("optional", StringComparison.Ordinal)),
+                string.Join(" | ", saved.Problems));
         });
     }
 

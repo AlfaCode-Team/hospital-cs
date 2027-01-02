@@ -35,6 +35,37 @@
                   Execute="immediate" Return="check" />
 
     <!--
+      THE BRANCH LOOKUP, from CustomActions\BranchLookup.cs. FindBranches signs in
+      to the cloud as an administrator, fills the list box on PickBranchDlg and
+      sets HMS_BRANCH_LOOKUP_OK; UseBranch copies the picked row into
+      HMS_BRANCH_ID and HMS_BRANCH_CODE. Both immediate, both client-side, and
+      both return success whatever happens - the dialogs read the verdict.
+    -->
+    <CustomAction Id="FindBranches" BinaryRef="NodeCustomActions" DllEntry="FindBranches"
+                  Execute="immediate" Return="check" />
+    <CustomAction Id="UseBranch" BinaryRef="NodeCustomActions" DllEntry="UseBranch"
+                  Execute="immediate" Return="check" />
+
+    <!--
+      THE ADMINISTRATOR'S SIGN-IN IS NOT Secure, ON PURPOSE. Secure is what
+      carries a property to the elevated half of the install; these are needed
+      only by FindBranches, in the UI, and never reach .env, the registry or the
+      server side. Hidden keeps the password out of a verbose log, and
+      FindBranches empties it once the list has been read. HMS_CLOUD_USER is
+      not declared at all: WiX refuses (WIX1006) a property with no value that
+      is neither Secure nor Hidden, and an undeclared one behaves the same.
+    -->
+    <Property Id="HMS_CLOUD_PASSWORD" Hidden="yes" />
+
+    <!--
+      THE LIST BOX'S ROWS ARE WRITTEN AT RUN TIME, as temporary rows, because
+      nobody knows the branches when the MSI is built. A temporary row can only
+      go into a table that exists, and WiX leaves out a table with no rows -
+      EnsureTable is what keeps an empty ListBox table in the package.
+    -->
+    <EnsureTable Id="ListBox" />
+
+    <!--
       THE Id IS NOT DECORATION — IT IS WHAT MAKES THIS FILE REACH THE MSI.
       A fragment the linker cannot see a reference to is dropped without a
       word, which is what happened to this page between 15 and 20 December
@@ -43,6 +74,125 @@
       and the build will not tell you otherwise.
     -->
     <UI Id="HmsBranchSettingsUI">
+
+      <!--
+        CONNECT TO YOUR HOSPITAL: the page before the branch page, so the branch
+        id is picked from the cloud's own list instead of typed. Same frame as
+        every WixUI page (see the note at the top of this file).
+
+        THE ADDRESS BOX IS HMS_SYNC_PEER_URL ITSELF, the same property the branch
+        page shows, so what is typed here is what is stored. It may be typed
+        without https:// and without a port; FindBranches keeps whichever form
+        answered.
+
+        "TYPE IT IN" IS THE WAY PAST WITHOUT A NETWORK. A clinic installing
+        before its line is connected, or with the id on paper, goes straight to
+        the branch page as before.
+      -->
+      <Dialog Id="ConnectCloudDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="373" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="373" Height="0" />
+
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="230" Height="15"
+                 Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Connect to your hospital" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="Sign in once, and Next fetches this hospital's branches to pick from." />
+
+        <Control Id="PeerLabel" Type="Text" X="20" Y="52" Width="330" Height="10"
+                 Transparent="yes"
+                 Text="Cloud &amp;address, e.g. redsea.hkm-hsm.com - https:// and the port are optional" />
+        <Control Id="PeerEdit" Type="Edit" X="20" Y="63" Width="320" Height="18"
+                 Property="HMS_SYNC_PEER_URL" Indirect="no" />
+
+        <Control Id="UserLabel" Type="Text" X="20" Y="89" Width="320" Height="10"
+                 Transparent="yes" Text="Administrator's &amp;username on that cloud" />
+        <Control Id="UserEdit" Type="Edit" X="20" Y="100" Width="200" Height="18"
+                 Property="HMS_CLOUD_USER" Indirect="no" />
+
+        <Control Id="PasswordLabel" Type="Text" X="20" Y="124" Width="320" Height="10"
+                 Transparent="yes" Text="&amp;Password" />
+        <Control Id="PasswordEdit" Type="Edit" X="20" Y="135" Width="200" Height="18"
+                 Property="HMS_CLOUD_PASSWORD" Password="yes" Indirect="no" />
+
+        <Control Id="Note" Type="Text" X="20" Y="162" Width="330" Height="66"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="The account signs in once to read the list and is signed out again; nothing typed on this page is saved. An administrator sees their own branch and the owner sees every branch.&#13;&#10;&#13;&#10;No network yet, or the branch id to hand? Press Type it in." />
+
+        <Control Id="Manual" Type="PushButton" X="20" Y="243" Width="70" Height="17"
+                 Text="&amp;Type it in" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17"
+                 Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+
+      </Dialog>
+
+      <!--
+        THE CLOUD'S LIST, ON A PAGE OF ITS OWN. A list box reads its rows when its
+        dialog is created, so a box on the Connect page would keep showing the
+        empty list it opened with; this page is created after FindBranches has
+        written the rows, and again after every Back and Find.
+      -->
+      <Dialog Id="PickBranchDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
+                 TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="373" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="373" Height="0" />
+
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="230" Height="15"
+                 Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Which branch is this PC?" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="300" Height="15"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="The cloud's own list, so the branch id cannot be mistyped." />
+
+        <Control Id="Found" Type="Text" X="20" Y="52" Width="330" Height="20"
+                 Transparent="yes" NoPrefix="yes" Text="[HMS_BRANCH_LOOKUP_MESSAGE]" />
+        <!--
+          THE ONE BUILT-IN ROW IS THE WAY OUT, and it is there because ICE17
+          fails a list box with no rows of its own. FindBranches adds the
+          cloud's branches as temporary rows; this one stays, and picking it
+          leaves the branch page as it was, to be filled in by hand.
+        -->
+        <Control Id="BranchList" Type="ListBox" X="20" Y="74" Width="330" Height="118"
+                 Property="HMS_BRANCH_PICK" Sunken="yes" Indirect="no">
+          <ListBox Property="HMS_BRANCH_PICK">
+            <ListItem Value="manual" Text="None of these - I will type the branch id" />
+          </ListBox>
+        </Control>
+
+        <Control Id="Note" Type="Text" X="20" Y="198" Width="330" Height="30"
+                 Transparent="yes" NoPrefix="yes"
+                 Text="Next copies this branch's id and code onto the next page, where you add its sync key - shown once by the cloud when the branch was added or its key was issued." />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17"
+                 Default="yes" Text="!(loc.WixUINext)" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17"
+                 Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+
+      </Dialog>
+
+      <!-- Why the list could not be read, in FindBranches' own words. -->
+      <Dialog Id="BranchLookupFailedDlg" Width="270" Height="130" Title="[ProductName] Setup">
+        <Control Id="Message" Type="Text" X="15" Y="12" Width="240" Height="84" NoPrefix="yes"
+                 Text="[HMS_BRANCH_LOOKUP_MESSAGE]" />
+        <Control Id="OK" Type="PushButton" X="107" Y="105" Width="56" Height="17"
+                 Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
       <Dialog Id="BranchSettingsDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
 
         <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44"
@@ -95,7 +245,7 @@
         -->
         <Control Id="PeerLabel" Type="Text" X="20" Y="125" Width="320" Height="10"
                  Transparent="yes"
-                 Text="Cloud &amp;address — your hospital's own, e.g. https://redsea.hkm-hsm.com" />
+                 Text="Cloud &amp;address - your hospital's own, e.g. redsea.hkm-hsm.com (port optional)" />
         <Control Id="PeerEdit" Type="Edit" X="20" Y="136" Width="320" Height="18"
                  Property="HMS_SYNC_PEER_URL" Indirect="no" />
 
@@ -161,12 +311,43 @@
         always empty, and ConfigureNode failed the install with error 1722.
         Check the ControlEvent table of the built MSI after touching this.
       -->
+      <!--
+        A FIRST INSTALL GOES TO THE CONNECT PAGE; AN UPGRADE, WHICH ALREADY KNOWS
+        ITS BRANCH (RecallBranchId), GOES STRAIGHT TO THE BRANCH PAGE, whose Back
+        still reaches the Connect page for anyone who wants to pick again. The
+        two conditions are exclusive, so exactly one of Order 5 and 6 fires, and
+        either one beats WixUI's Order 4.
+      -->
       <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog"
-               Value="BranchSettingsDlg" Order="5"
-               Condition="1" />
+               Value="ConnectCloudDlg" Order="5"
+               Condition="HMS_BRANCH_ID = &quot;&quot;" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog"
+               Value="BranchSettingsDlg" Order="6"
+               Condition="HMS_BRANCH_ID &lt;&gt; &quot;&quot;" />
+
+      <Publish Dialog="ConnectCloudDlg" Control="Back" Event="NewDialog"
+               Value="InstallDirDlg" Order="1" />
+      <Publish Dialog="ConnectCloudDlg" Control="Manual" Event="NewDialog"
+               Value="BranchSettingsDlg" Order="1" />
+      <!-- Same shape as the branch page's Next: run, then exactly one of two. -->
+      <Publish Dialog="ConnectCloudDlg" Control="Next" Event="DoAction"
+               Value="FindBranches" Order="1" />
+      <Publish Dialog="ConnectCloudDlg" Control="Next" Event="SpawnDialog"
+               Value="BranchLookupFailedDlg" Order="2"
+               Condition="HMS_BRANCH_LOOKUP_OK &lt;&gt; &quot;1&quot;" />
+      <Publish Dialog="ConnectCloudDlg" Control="Next" Event="NewDialog"
+               Value="PickBranchDlg" Order="3"
+               Condition="HMS_BRANCH_LOOKUP_OK = &quot;1&quot;" />
+
+      <Publish Dialog="PickBranchDlg" Control="Back" Event="NewDialog"
+               Value="ConnectCloudDlg" Order="1" />
+      <Publish Dialog="PickBranchDlg" Control="Next" Event="DoAction"
+               Value="UseBranch" Order="1" />
+      <Publish Dialog="PickBranchDlg" Control="Next" Event="NewDialog"
+               Value="BranchSettingsDlg" Order="2" />
 
       <Publish Dialog="BranchSettingsDlg" Control="Back" Event="NewDialog"
-               Value="InstallDirDlg" Order="1" />
+               Value="ConnectCloudDlg" Order="1" />
       <!--
         NEXT CHECKS THE ID BEFORE IT LEAVES THE PAGE. CheckBranchId sets
         HMS_BRANCH_ID_OK and normalises the id; the two events after it read the

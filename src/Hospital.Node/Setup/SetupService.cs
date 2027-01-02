@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Hospital.Data;
 using Hospital.Sync.Infrastructure;
+using NodeCustomActions;
 
 namespace Hospital.Node.Setup;
 
@@ -188,10 +189,11 @@ public sealed class SetupService
             return new CloudProbe { Message = "Type the cloud's address first." };
         }
 
-        if (!Uri.TryCreate(url.Trim().TrimEnd('/'), UriKind.Absolute, out var root)
-            || (root.Scheme != Uri.UriSchemeHttps && root.Scheme != Uri.UriSchemeHttp))
+        var candidates = CloudUrl.Candidates(url);
+
+        if (candidates.Count == 0)
         {
-            return new CloudProbe { Message = "That is not a web address. It should begin https://" };
+            return new CloudProbe { Message = NotAnAddress };
         }
 
         if (string.IsNullOrWhiteSpace(key))
@@ -199,6 +201,14 @@ public sealed class SetupService
             return new CloudProbe { Message = "Paste this branch's sync key first." };
         }
 
+        var root = await AnsweringAsync(candidates, cancellationToken).ConfigureAwait(false);
+        var probe = await ProbeAtAsync(root, key, cancellationToken).ConfigureAwait(false);
+
+        return probe.Reached ? probe with { PeerUrl = Stored(root) } : probe;
+    }
+
+    private async Task<CloudProbe> ProbeAtAsync(Uri root, string key, CancellationToken cancellationToken)
+    {
         using var http = Client();
 
         http.DefaultRequestHeaders.Add("X-Branch-Key", key.Trim());
@@ -300,9 +310,16 @@ public sealed class SetupService
         string password,
         CancellationToken cancellationToken = default)
     {
-        if (!Uri.TryCreate((url ?? "").Trim().TrimEnd('/'), UriKind.Absolute, out var root))
+        if (string.IsNullOrWhiteSpace(url))
         {
             return new BranchList { Message = "Type the cloud's address first." };
+        }
+
+        var candidates = CloudUrl.Candidates(url);
+
+        if (candidates.Count == 0)
+        {
+            return new BranchList { Message = NotAnAddress };
         }
 
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
@@ -310,6 +327,18 @@ public sealed class SetupService
             return new BranchList { Message = "Sign in with a hospital administrator account to see the list." };
         }
 
+        var root = await AnsweringAsync(candidates, cancellationToken).ConfigureAwait(false);
+        var list = await BranchesAtAsync(root, username, password, cancellationToken).ConfigureAwait(false);
+
+        return list.Reached ? list with { PeerUrl = Stored(root) } : list;
+    }
+
+    private async Task<BranchList> BranchesAtAsync(
+        Uri root,
+        string username,
+        string password,
+        CancellationToken cancellationToken)
+    {
         using var http = Client();
 
         try
@@ -416,6 +445,35 @@ public sealed class SetupService
     /// the same file is read again from scratch.
     /// </para>
     /// </remarks>
+    public async Task<SetupSaved> SaveAsync(SetupForm form, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(form);
+
+        var candidates = CloudUrl.Candidates(form.PeerUrl);
+
+        // ONE CANDIDATE IS AN ADDRESS THAT SAID ITS SCHEME: tidied, not probed.
+        // TWO ARE A BARE NAME, and the scheme that answers /ping is the one
+        // stored - so the .env always holds an absolute URL, and Check never
+        // sees the bare name. None is left alone for Check to refuse in words.
+        if (candidates.Count == 1)
+        {
+            form = form with { PeerUrl = candidates[0] };
+        }
+        else if (candidates.Count > 1)
+        {
+            form = form with
+            {
+                PeerUrl = Stored(await AnsweringAsync(candidates, cancellationToken).ConfigureAwait(false)),
+            };
+        }
+
+        return Save(form);
+    }
+
+    /// <summary>
+    /// The form as posted, with no network: <see cref="SaveAsync"/> is what the
+    /// screen calls, so a cloud address typed without https:// is completed first.
+    /// </summary>
     public SetupSaved Save(SetupForm form)
     {
         ArgumentNullException.ThrowIfNull(form);
@@ -578,7 +636,7 @@ public sealed class SetupService
             && (!Uri.TryCreate(url, UriKind.Absolute, out var parsed)
                 || (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)))
         {
-            problems.Add($"\"{url}\" is not a web address. It should begin https://");
+            problems.Add($"\"{url}\" is not a web address. " + NotAnAddress);
         }
 
         foreach (var (key, label, low, high) in new[]
@@ -718,6 +776,64 @@ public sealed class SetupService
         row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? ""
             : "";
+
+    private const string NotAnAddress =
+        "Type the address the hospital's staff open in a browser, such as redsea.hkm-hsm.com "
+        + "- https:// and the port are optional.";
+
+    /// <summary>
+    /// Of the addresses a typed cloud address could mean, the first that answers.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THE PORT IS OPTIONAL, AND SO IS THE SCHEME. On a hospital's own network
+    /// the cloud is typed as a bare name - redsea.hms.local, or
+    /// redsea.hms.local:8411 - and <see cref="CloudUrl"/> turns that into https
+    /// and then http. The rules are the installer's own, from the same source
+    /// file, so both places store an address the same way.
+    /// </para>
+    /// <para>
+    /// "ANSWERS" IS ANY HTTP STATUS FROM /ping. A 404 from https is still the
+    /// right server, and trying http after it would only send a password or a
+    /// key in the clear for nothing. When neither answers, the first (https) is
+    /// returned, and the caller's own request reports why it could not reach it.
+    /// </para>
+    /// </remarks>
+    private async Task<Uri> AnsweringAsync(IList<string> candidates, CancellationToken cancellationToken)
+    {
+        var roots = candidates.Select(candidate => new Uri(candidate)).ToList();
+
+        if (roots.Count == 1)
+        {
+            return roots[0];
+        }
+
+        using var http = Client();
+        http.Timeout = TimeSpan.FromSeconds(8);
+
+        foreach (var root in roots)
+        {
+            try
+            {
+                using var response = await http
+                    .GetAsync(new Uri(Stored(root) + "/ping"), cancellationToken)
+                    .ConfigureAwait(false);
+
+                return root;
+            }
+            catch (Exception exception) when (
+                exception is HttpRequestException
+                || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                // the next scheme
+            }
+        }
+
+        return roots[0];
+    }
+
+    /// <summary>An address as it is stored: no trailing slash.</summary>
+    private static string Stored(Uri root) => root.AbsoluteUri.TrimEnd('/');
 
     private HttpClient Client()
     {

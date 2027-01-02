@@ -246,6 +246,17 @@
 
   /* ── Test the connection ──────────────────────────────────────────────── */
 
+  /*
+   * The address the cloud answered on, back into the box: redsea.hms.local
+   * typed becomes http://redsea.hms.local once it has been reached, so what is
+   * saved is exactly what was tested.
+   */
+  function useAnsweredAddress(result) {
+    if (result && result.peerUrl) {
+      $('peer').value = result.peerUrl;
+    }
+  }
+
   function probe() {
     var button = $('probe');
 
@@ -256,6 +267,7 @@
     return send('POST', '/setup/probe', form()).then(function (answer) {
       var result = answer.body || {};
       busy(button, false);
+      useAnsweredAddress(result);
 
       notice(
         $('probe-notice'),
@@ -278,6 +290,7 @@
     return send('POST', '/setup/branches', form()).then(function (answer) {
       var result = answer.body || {};
       var list = result.branches || [];
+      useAnsweredAddress(result);
 
       busy(button, false);
 

@@ -107,7 +107,9 @@ public static class SetupApi
                     return;
                 }
 
-                var saved = setup.Save(form);
+                // ASYNC BECAUSE A BARE CLOUD ADDRESS (redsea.hms.local) IS COMPLETED
+                // FIRST, by asking which of https and http answers.
+                var saved = await setup.SaveAsync(form, context.RequestAborted).ConfigureAwait(false);
 
                 // 200 EVEN WHEN NOTHING WAS WRITTEN. The answer carries the list
                 // of problems and the screen prints them beside the fields; a

@@ -50,12 +50,15 @@
 
     <div class="field">
       <label for="peer">Address</label>
-      <input id="peer" name="peer" type="url" inputmode="url" placeholder="https://your-hospital.hkm-hsm.com"
+      <!-- type="text", NOT "url": a bare name such as redsea.hms.local is a
+           valid answer here, and type="url" calls it invalid. -->
+      <input id="peer" name="peer" type="text" inputmode="url" placeholder="your-hospital.hkm-hsm.com"
              autocapitalize="none" spellcheck="false" autocomplete="off">
       <p class="hint">
-        The web address the hospital's own staff use, without a path - your
-        hospital's own, such as https://redsea.hkm-hsm.com, not the platform's
-        https://hkm-hsm.com. Leave it
+        The address the hospital's own staff open in a browser - your
+        hospital's own, such as redsea.hkm-hsm.com, not the platform's
+        hkm-hsm.com. https:// and the port are optional: a bare name such as
+        redsea.hms.local is tried over https and then http. Leave it
         empty to run this branch with no cloud at all — it will work, and
         nobody will be able to sign in.
       </p>

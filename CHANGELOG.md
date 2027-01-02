@@ -18,6 +18,25 @@ running the release workflow with a version typed into it.
 
 ### Added
 
+- **The installer finds the branch on the cloud instead of asking for its id.**
+  A new *Connect to your hospital* page, before the branch page, takes the
+  cloud's address and a hospital administrator's sign-in, and Next lists that
+  hospital's branches to pick from - the same list the node's setup screen
+  shows. The pick fills in the branch id and code on the branch page, where
+  only the sync key is still typed. The sign-in is used once, signed out again
+  and saved nowhere. *Type it in* skips the page for an install with no network
+  yet, an upgrade that already knows its branch goes straight to the branch
+  page, and a silent `msiexec` install is unchanged.
+
+- **The cloud address needs no https:// and no port.** On both installer
+  pages and on the node's setup screen, `redsea.hms.local` or
+  `redsea.hms.local:8411` is accepted: https is tried first and then http, and
+  the form that answered is what reaches `.env` - the setup screen puts it back
+  in the box after *Test the connection* or *Fetch the branches*, and completes
+  it the same way on save. Both use one source file (`CloudUrl.cs`), so they
+  agree on every address. A typed port is kept, the scheme's own port is dropped, and a console
+  page copied from the browser (`/app`, `/auth/login`) is trimmed off.
+
 - **A till left open past its shift closes itself.** Once a minute the node
   looks for tills still open after their deadline (the end of the day or night
   shift, or the time an administrator extended it to) and closes them, as the
