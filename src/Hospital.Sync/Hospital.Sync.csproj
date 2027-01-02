@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <PackageReference Include="AlfacodeTeam.ServicePlatform.Kernel" Version="$(HkmVersion)" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
     <ProjectReference Include="../Hospital.Data/Hospital.Data.csproj" />
   </ItemGroup>
 
