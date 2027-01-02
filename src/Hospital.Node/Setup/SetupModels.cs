@@ -57,6 +57,13 @@ public sealed record CloudProbe
 
     /// <summary>Said plainly, for somebody standing at the machine.</summary>
     public string Message { get; init; } = "";
+
+    /// <summary>
+    /// The address that answered, in the form to store - https:// or http://
+    /// added to a bare name. Empty when nothing answered. The screen puts it
+    /// back in the box, so what is saved is what was tested.
+    /// </summary>
+    public string PeerUrl { get; init; } = "";
 }
 
 /// <summary>The branches an administrator may install this node as.</summary>
@@ -77,6 +84,13 @@ public sealed record BranchList
     public bool Reached { get; init; }
 
     public string Message { get; init; } = "";
+
+    /// <summary>
+    /// The address that answered, in the form to store - https:// or http://
+    /// added to a bare name. Empty when nothing answered. The screen puts it
+    /// back in the box, so what is saved is what was tested.
+    /// </summary>
+    public string PeerUrl { get; init; } = "";
 
     public IReadOnlyList<BranchChoice> Branches { get; init; } = [];
 }

@@ -74,7 +74,8 @@ declines to start the service, and the `.pkg` prints the three commands.
 **A node nobody has configured serves a form instead of refusing.** Start it and
 it prints what is missing, then opens a setup screen at the address it would
 have served the console on — `http://127.0.0.1:8787`. Fill in the cloud's
-address and this branch's sync key, press **Test the connection**, sign in as an
+address (`https://` and the port are optional — `redsea.hms.local` is tried
+over https and then http) and this branch's sync key, press **Test the connection**, sign in as an
 administrator to **pick the branch from the real list**, check the database
 location and the port, and save. The node writes its own `.env` at 0600 and
 tells you to restart it.
@@ -105,9 +106,12 @@ exit code and the message are exactly as they were.
 
 ### The Windows installer
 
-It asks for the branch id, the branch code, the cloud address, the sync key and
-the console port; writes them to `.env` next to the binary and locks that file
-to SYSTEM and the local administrators; puts the database and the logs under
+It signs in to the cloud as a hospital administrator and **lists the branches to
+pick from**, so nobody types a branch id; then it asks for the sync key and the
+console port. The cloud address can be typed without `https://` and without a
+port - `redsea.hms.local` is enough on a hospital's own network. It writes
+the settings to `.env` next to the binary and locks that file to SYSTEM and the
+local administrators; puts the database and the logs under
 `C:\ProgramData\HKM Hospital\` rather than in LocalSystem's profile; registers
 the service by having the executable register **itself**; and starts it.
 

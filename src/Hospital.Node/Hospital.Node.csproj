@@ -39,6 +39,17 @@
     <PackageReference Include="Hkm.Plugin.ServiceHost" Version="$(HkmVersion)" />
   </ItemGroup>
 
+  <!--
+    THE CLOUD ADDRESS RULES ARE THE INSTALLER'S OWN FILE, compiled in here too,
+    so the MSI and the setup screen store an address typed as a bare name
+    (redsea.hms.local, redsea.hms.local:8411) the same way. It is net472 C# 7.3
+    and nullable-clean at once on purpose; change it with both builds in mind.
+    The tests use this copy - a second one there would collide with it.
+  -->
+  <ItemGroup>
+    <Compile Include="../../installer/windows/CustomActions/CloudUrl.cs" Link="Setup/CloudUrl.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Hospital.Data/Hospital.Data.csproj" />
     <ProjectReference Include="../Hospital.Sync/Hospital.Sync.csproj" />

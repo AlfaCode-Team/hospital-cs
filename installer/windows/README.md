@@ -42,7 +42,8 @@ PY
 
 ## What it does, in order
 
-1. Licence → install folder → **branch settings** → ready.
+1. Licence → install folder → **connect to your hospital** → **pick the
+   branch** → branch settings → ready. See *Finding the branch* below.
 2. Copies the whole publish folder to `C:\Program Files\HKM Hospital Node`.
    That is more than one file: `PublishSingleFile` does **not** fold
    `e_sqlite3.dll` into the executable.
@@ -56,6 +57,46 @@ PY
 
 Any failure rolls the whole thing back. An uninstall stops and deregisters the
 service **before** the files move, so there is no "in use — reboot to finish".
+
+## Finding the branch
+
+Nobody should type a branch id: it is a UUID, and a transposed character gives
+a node that starts, serves and syncs while filing the clinic's patients under a
+branch that does not exist. So a first install asks the cloud instead:
+
+1. **Connect to your hospital** — the cloud's address and a hospital
+   administrator's username and password. The address may be a bare name
+   (`redsea.hms.local`, `redsea.hms.local:8411`): `CloudUrl` tries https and
+   then http, and whichever answered is what is stored. Next runs
+   `FindBranches`, which signs in at `/api/hms/auth/login`, reads
+   `/api/hms/admin/branches`, and signs out at `/api/hms/auth/logout`. The
+   password property is `Hidden` and not `Secure`, is emptied once the list has
+   been read, and reaches neither `.env` nor the registry.
+2. **Which branch is this PC?** — the cloud's list. An administrator sees their
+   own branch and the owner sees every branch. Next runs `UseBranch`, which
+   copies the picked id and code onto the branch page.
+3. **The branch page** as before, filled in, with the sync key still to type:
+   the cloud shows that once, when the branch is added or its key is issued,
+   and the installer never fetches it (issuing one replaces the old one).
+
+Each failure — unreachable, wrong password, a password that must be changed
+first, the platform's own address, an account that may not list branches — is
+a sentence in `BranchLookupFailedDlg`, and the page stays up to be corrected.
+**Type it in** skips straight to the branch page for an install with no network
+yet; an upgrade that already knows its branch goes there directly too.
+
+Two mechanics that are easy to break: the list box reads its rows when its
+dialog is *created*, so the list lives on its own page that is opened after
+`FindBranches` has written them; and ICE17 fails a list box with no rows in the
+package, so the one built-in row is the "None of these" way out, which is
+persistent and never deleted. `BranchDirectory` has no `Session` in it, so the
+lookup can be driven from PowerShell against a real cloud without an MSI:
+
+```powershell
+Add-Type -Path .\CustomActions\bin\Release\net472\WixToolset.Dtf.WindowsInstaller.dll
+Add-Type -Path .\CustomActions\bin\Release\net472\NodeCustomActions.dll
+[NodeCustomActions.BranchDirectory]::Find('redsea.hms.local:8411', 'owner', '...')
+```
 
 ## Installing it silently, across twelve branches
 

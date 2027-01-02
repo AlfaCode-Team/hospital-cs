@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    THE INSTALLER'S ONE PIECE OF COMPILED CODE: it checks the branch id while the
-    branch page is still on screen. Windows Installer conditions can compare a
+    THE INSTALLER'S ONE PIECE OF COMPILED CODE: it asks the cloud for its list of
+    branches (BranchLookup, the "Connect to your hospital" page), and it checks
+    the branch id while the branch page is still on screen. Windows Installer conditions can compare a
     property with a string but cannot test its SHAPE, so without this a typo was
     only discovered by configure.ps1, after the files were copied - as error
     1722 and a full rollback, with the dialog that could have fixed it gone.
@@ -26,6 +27,17 @@
   <!-- Packed into the .CA.dll beside the assembly: it pins .NET 4. See the file. -->
   <ItemGroup>
     <Content Include="CustomAction.config" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    THE BRANCH LOOKUP'S TWO FRAMEWORK ASSEMBLIES. Both are in the GAC of every
+    .NET Framework 4.x, so they are referenced, not packed: JavaScriptSerializer
+    (System.Web.Extensions) because net472 has no System.Text.Json, and
+    System.Net for HttpWebRequest.
+  -->
+  <ItemGroup>
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Net" />
   </ItemGroup>
 
   <ItemGroup>
